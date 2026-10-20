@@ -34,15 +34,25 @@ except Exception:  # pragma: no cover
     OPUS_MODULE = False
 
 try:
+    import nacl.secret
+    import nacl.bindings
+    NACL_OK = True
+except Exception:  # pragma: no cover
+    nacl = None
+    NACL_OK = False
+
+try:
     import davey  # type: ignore
     DAVEY_OK = True
 except Exception:  # pragma: no cover
     davey = None
     DAVEY_OK = False
 
-
-_TRANSPORT_MODES = ("aead_xchacha20_poly1305_rtpsize", "xsalsa20_poly1305",
-                    "xsalsa20_poly1305_suffix", "xsalsa20_poly1305_lite")
+_TRANSPORT_MODES = ("aead_aes256_gcm_rtpsize",
+                    "aead_xchacha20_poly1305_rtpsize",
+                    "xsalsa20_poly1305",
+                    "xsalsa20_poly1305_suffix",
+                    "xsalsa20_poly1305_lite")
 
 
 def _decrypt_transport(key: bytes, mode: str, header: bytes,
@@ -53,8 +63,15 @@ def _decrypt_transport(key: bytes, mode: str, header: bytes,
     match (the AEAD tag makes a wrong guess fail deterministically, so the
     caller can safely try several candidates).
     """
-    import nacl.secret
+    if not NACL_OK or not key:
+        return b""
     try:
+        if mode == "aead_aes256_gcm_rtpsize":
+            nonce = bytearray(12)
+            nonce[:4] = body[-4:]
+            return nacl.bindings.crypto_aead_aes256gcm_decrypt(
+                body[:-4], header, bytes(nonce), key)
+
         if mode == "aead_xchacha20_poly1305_rtpsize":
             nonce = bytearray(24)
             nonce[:4] = body[-4:]
@@ -138,7 +155,7 @@ class Speaker:
     """A small blocking streaming player built on ``winmm`` waveOut."""
 
     def __init__(self, rate: int = 48000, channels: int = 2,
-                 frame_bytes: int = 3840, buffers: int = 10) -> None:
+                 frame_bytes: int = 3840, buffers: int = 14) -> None:
         self.rate = rate
         self.channels = channels
         self.frame_bytes = frame_bytes
@@ -223,7 +240,7 @@ class Speaker:
             if not self._free:
                 self._reap()
             waited = 0.0
-            while not self._free and waited < 0.25:
+            while not self._free and waited < 0.06:
                 time.sleep(0.002)
                 waited += 0.002
                 self._reap()
