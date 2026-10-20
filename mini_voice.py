@@ -151,15 +151,10 @@ class MiniVoice:
             except Exception:
                 pass
 
-    async def _run(self):
+        async def _run(self):
         print("[mini] logging in ...")
-        await asyncio.gather(
-            self.listen_client.login(LISTEN_TOKEN),
-            self.speak_client.login(SPEAKER_TOKEN))
-        # login() only does the handshake - connect() runs the gateway and
-        # fills the guild cache we need to find the voice channel
-        asyncio.create_task(self.listen_client.connect())
-        asyncio.create_task(self.speak_client.connect())
+        asyncio.create_task(self.listen_client.start(LISTEN_TOKEN))
+        asyncio.create_task(self.speak_client.start(SPEAKER_TOKEN))
         await asyncio.gather(
             self.listen_client.wait_until_ready(),
             self.speak_client.wait_until_ready())
