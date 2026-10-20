@@ -320,6 +320,11 @@ class _WavFileSource(_AudioSourceBase):
             self._wave.close()
             raise ValueError("WAV must be 16-bit / 48000 Hz (install ffmpeg)")
         self._channels = self._wave.getnchannels()
+        if self._channels not in (1, 2):
+            self._wave.close()
+            raise ValueError(
+                f"WAV has {self._channels} channels; need mono or stereo "
+                "(install ffmpeg to play anything else)")
         self._loop = bool(loop)
         if start and start > 0.02:
             try:
@@ -365,12 +370,14 @@ def has_audio_support() -> bool:
 
 
 _duration_cache: Dict[str, float] = {}
+_duration_lock = threading.Lock()
 
 
 def probe_duration(path: str) -> float:
     """Length of a media file in seconds (0.0 when unknown). Cached."""
-    if path in _duration_cache:
-        return _duration_cache[path]
+    with _duration_lock:
+        if path in _duration_cache:
+            return _duration_cache[path]
     duration = 0.0
     probe = shutil.which("ffprobe")
     if not probe:
@@ -388,13 +395,11 @@ def probe_duration(path: str) -> float:
             duration = float((res.stdout or "").strip() or 0.0)
         except Exception:
             duration = 0.0
-    _duration_cache[path] = duration
+    with _duration_lock:
+        _duration_cache[path] = duration
     return duration
 
 
-# ----------------------------------------------------------------------
-# The single audio factory: seek + loop + volume + boost in one place
-# ----------------------------------------------------------------------
 def build_audio_source(path: str, volume: float = 1.0, boost: float = 1.0,
                        loop: bool = False, start: float = 0.0):
     """Build one :class:`discord.AudioSource` for ``path``.
@@ -413,15 +418,12 @@ def build_audio_source(path: str, volume: float = 1.0, boost: float = 1.0,
     base = None
     exe = find_ffmpeg()
     if exe:
-        parts = []
-        if loop:
-            parts.append("-stream_loop -1")
-        if start > 0.05:
-            parts.append(f"-ss {start:.3f}")
-        before = " ".join(parts) if parts else None
+        before = "-stream_loop -1" if loop else None
+        after = f"-ss {start:.3f}" if start > 0.05 else None
         try:
             base = discord.FFmpegPCMAudio(path, executable=exe,
-                                          before_options=before)
+                                          before_options=before,
+                                          options=after)
         except Exception as exc:
             print(f"[!] ffmpeg source failed: {exc}")
             base = None
@@ -429,10 +431,12 @@ def build_audio_source(path: str, volume: float = 1.0, boost: float = 1.0,
     if base is None:
         try:
             base = _WavFileSource(path, loop=loop, start=start)
-        except Exception:
+        except Exception as exc:
+            print(f"[!] WAV fallback failed: {exc}")
             base = None
 
     if base is None:
+        print(f"[!] cannot open audio: {path}")
         return None
     return _GainSource(base, volume, boost)
 
@@ -471,9 +475,7 @@ class PlaybackSession:
 
     def load(self, path: str, volume: float, boost: float, loop: bool,
              start: float = 0.0) -> None:
-        # Probe first: it can take a moment, and the clock must start only
-        # when the fields below are set (otherwise accounts would seek ahead).
-        duration = probe_duration(path)
+        duration = _duration_cache.get(path, 0.0)
         with self.lock:
             self.path = path
             self.base = max(0.0, float(start))
@@ -483,7 +485,9 @@ class PlaybackSession:
             self.duration = duration
             self.anchor = time.monotonic()
             self.running = True
-
+        if duration <= 0.0:
+            threading.Thread(target=probe_duration, args=(path,),
+                             daemon=True).start()
     def resume(self) -> None:
         with self.lock:
             if not self.running:
@@ -606,6 +610,9 @@ class AccountWorker:
     def _friendly_error(exc: Exception) -> str:
         txt = str(exc)
         low = txt.lower()
+        if "improper token" in low or "improper" in low:
+            return ("Token invalid or malformed - paste it exactly "
+                    "(no 'Bot ' prefix, no quotes)")
         if "captcha" in low:
             return "Captcha required - verify the account (phone/email)"
         if "unauthorized" in low or "401" in txt:
@@ -1024,12 +1031,33 @@ class AccountWorker:
         acc = self.acc
         if self.bot is None:
             return
-        code = invite.strip().rstrip("/").split("/")[-1]
+        raw = invite.strip()
+        code = raw.rstrip("/").split("/")[-1].split("?")[0]
+        if not code:
+            acc.error = "Join: empty invite code"
+            self.on_change()
+            return
         try:
-            await self.bot.accept_invite(code)
+            await self.bot.http.request(
+                discord.http.Route("POST", "/invites/{code}", code=code),
+                json={"session_id": None, "captcha_key": None},
+            )
             acc.error = ""
             acc.guilds = {str(g.id): g.name for g in self.bot.guilds}
             print(f"[+] {acc.name} joined invite {code}")
+        except discord.HTTPException as exc:
+            text = (exc.text or "").lower()
+            if exc.status == 404:
+                acc.error = "Join: invite invalid or expired"
+            elif exc.status == 429:
+                acc.error = "Join: rate limited - wait a minute"
+            elif "captcha" in text:
+                acc.error = "Join: captcha required (open Discord once)"
+            elif exc.status == 403:
+                acc.error = "Join: banned from that server"
+            else:
+                acc.error = f"Join: HTTP {exc.status} - {exc.text[:80]}"
+            print(f"[!] {acc.name} join {code} failed: {exc}")
         except Exception as exc:
             acc.error = f"Join: {self._friendly_error(exc)}"
             print(f"[!] {acc.name} join failed: {exc}")
@@ -1386,18 +1414,15 @@ class Controller:
             src = w.build_playback(path, volume, boost, loop=loop, start=start)
             if src is not None:
                 sources.append((w, src))
-        # 2) start them in one tight loop -> all accounts start together
         started = 0
         for w, src in sources:
             if w.start_playback(src, path, volume, boost):
                 started += 1
-        print(f"[♪] '{os.path.basename(path)}' @ {start:0.1f}s on "
-              f"{started}/{len(acc_ids)} account(s) "
-              f"(vol {int(volume * 100)}% boost {int(boost * 100)}%)")
-        try:
-            self.on_change()
-        except Exception:
-            pass
+            else:
+                try:
+                    src.cleanup()
+                except Exception:
+                    pass
 
     def stop_audio(self, acc_ids: Optional[List[str]] = None) -> None:
         LOOP.submit(self._stop_many(list(acc_ids) if acc_ids else None))
@@ -1729,6 +1754,10 @@ class App(tk.Tk):
             "dash": set(), "accounts": set(), "join": set(), "voice": set(),
         }
         self._chan_values_all: List[str] = []
+        self._vol_job = None
+        self._boost_job = None
+        self._guild_sig = None
+        self._transfer_job = None
         self._monitor_win = None
         self._routing_win = None
         self.auto_listen = tk.BooleanVar(value=True)
@@ -1836,6 +1865,11 @@ class App(tk.Tk):
             self._warning_bar(
                 "⚠️  Voice E2EE (davey) is missing, so Discord may kick accounts "
                 "out of voice. Fix:  py -3.13 -m pip install \"discord.py-self[voice]\"",
+                C_WARN)
+        elif not LISTEN_OK:
+            self._warning_bar(
+                "⚠️  Local listening is unavailable in this interpreter — "
+                f"check the 'voice_listen' module and PyNaCl. ({LISTEN_ERR})",
                 C_WARN)
 
     def _warning_bar(self, msg: str, color: str) -> None:
@@ -2588,8 +2622,8 @@ class App(tk.Tk):
 
     def _audio_path_or_none(self) -> str:
         path = self.audio_path_var.get().strip().strip('"')
-        if path and os.path.isfile(path):
-            return path
+        if path:
+            return path if os.path.isfile(path) else ""
         path = getattr(self, "last_audio_path", "")
         if path and os.path.isfile(path):
             return path
@@ -2642,6 +2676,19 @@ class App(tk.Tk):
             self.volume_value.configure(text=f"{value}%")
         except Exception:
             pass
+        if self._vol_job is not None:
+            try:
+                self.after_cancel(self._vol_job)
+            except Exception:
+                pass
+        self._vol_job = self.after(80, self._apply_volume_now)
+
+    def _apply_volume_now(self) -> None:
+        self._vol_job = None
+        try:
+            value = int(self.volume_var.get())
+        except Exception:
+            value = 100
         self.controller.set_playback_volume(value / 100.0)
         self._audio_status_text(f"🔉 Volume {value}%  (applied live)")
 
@@ -2666,6 +2713,19 @@ class App(tk.Tk):
             self.boost_value.configure(text=f"{value}%")
         except Exception:
             pass
+        if self._boost_job is not None:
+            try:
+                self.after_cancel(self._boost_job)
+            except Exception:
+                pass
+        self._boost_job = self.after(80, self._apply_boost_now)
+
+    def _apply_boost_now(self) -> None:
+        self._boost_job = None
+        try:
+            value = int(self.boost_var.get())
+        except Exception:
+            value = 100
         self.controller.set_playback_boost(value / 100.0)
         if value == 100:
             self._audio_status_text("📢 Boost off (100%)")
@@ -2745,17 +2805,21 @@ class App(tk.Tk):
             messagebox.showinfo("Playback", "Choose an audio file first.", parent=self)
             return
         self.last_audio_path = path
-        # stop everyone else, then let the chosen account continue from the
-        # same second of the song instead of starting over
+        if self._transfer_job is not None:
+            try:
+                self.after_cancel(self._transfer_job)
+            except Exception:
+                pass
         self.controller.stop_audio(None)
 
         def start():
+            self._transfer_job = None
             self.controller.play_song([target], path, self._volume(),
                                       self._boost(), self._loop())
             acc = self.controller.find(target)
             self._audio_status_text(
                 f"🔀 now only {acc.name if acc else 'one account'} keeps playing")
-        self.after(350, start)
+        self._transfer_job = self.after(350, start)
 
     def on_stop_audio(self) -> None:
         self.controller.stop_audio(None)
@@ -2801,14 +2865,16 @@ class App(tk.Tk):
             query = self.guild_search_var.get().strip().lower()
         except Exception:
             query = ""
+        sig = (tuple(sorted(guilds.items())), query)
+        if sig == self._guild_sig:
+            return
+        self._guild_sig = sig
         items = [(name, gid) for gid, name in guilds.items()
                  if not query or query in name.lower() or query in str(gid)]
         items.sort(key=lambda kv: kv[0].lower())
         values = [f"{name} ({gid})" for name, gid in items]
         if list(self.guild_combo.cget("values")) != values:
             self.guild_combo.configure(values=values)
-        # typing a server name immediately selects the first match, so its
-        # channels appear at once (works from the very first letter)
         if query and values and parse_id(self.guild_var.get()) not in \
                 [parse_id(v) for v in values]:
             self.guild_var.set(values[0])
@@ -3882,7 +3948,11 @@ class RoutingWindow(tk.Toplevel):
                 sorted(((n, i) for i, n in g.items()), key=lambda kv: kv[0].lower())]
 
     def _refresh(self) -> None:
-        if not self.winfo_exists():
+        if not self.winfo_exists() or not self.winfo_viewable():
+            try:
+                self.after(self.REFRESH_MS, self._refresh)
+            except Exception:
+                pass
             return
         accs = list(self.controller.accounts)
         ids = [a.id for a in accs]
