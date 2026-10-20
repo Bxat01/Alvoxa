@@ -34,7 +34,7 @@ os.environ.setdefault("PYTHONIOENCODING", "utf-8")
 
 import discord  # noqa: E402
 import voice_listen as vl  # noqa: E402
-from main import build_audio_source  # noqa: E402 
+from main import build_audio_source  # noqa: E402
 
 TONE_WAV = os.path.join(os.environ.get("TEMP", "."), "voicehive_tone440.wav")
 CAPTURE_WAV = os.path.join(os.environ.get("TEMP", "."), "voicehive_capture.wav")
@@ -49,6 +49,7 @@ TONE_HZ = 440.0
 # helpers
 # ----------------------------------------------------------------------
 def load_accounts():
+    """Read the tokens the same way main.py does. Never writes."""
     with open(os.path.join(ROOT, "accounts.json"), "r", encoding="utf-8") as fh:
         return json.load(fh)
 
@@ -68,6 +69,7 @@ def make_tone(path, freq=TONE_HZ, secs=10.0, rate=48000):
 
 
 def frames_to_wav(frames, path):
+    """Concatenate the 20 ms speaker frames into one WAV on disk."""
     pcm = b"".join(frames)
     with wave.open(path, "wb") as w:
         w.setnchannels(2)
@@ -77,7 +79,11 @@ def frames_to_wav(frames, path):
 
 
 def goertzel(samples, rate, freq):
-    """Magnitude of one frequency - a tiny single-bin DFT."""
+    """Magnitude of one frequency - a tiny single-bin DFT.
+
+    Cheap enough to run on a few hundred thousand samples, and it
+    doesn't need numpy.
+    """
     n = len(samples)
     if not n:
         return 0.0
@@ -118,6 +124,7 @@ class MiniVoice:
 
     # -- voice plumbing ------------------------------------------------
     async def _join(self, client, name):
+        """Wait for the guild cache to fill, then join the channel."""
         guild = None
         for _ in range(60):
             guild = client.get_guild(self.guild_id)
@@ -135,6 +142,7 @@ class MiniVoice:
         return vc
 
     async def run(self):
+        """Wrap _run() so client.close() always runs, even on failure."""
         try:
             await self._run()
         except Exception as exc:
@@ -147,22 +155,31 @@ class MiniVoice:
             except Exception:
                 pass
             try:
-                await self.speak_client.close()
+                if self.speak_client is not None:
+                    await self.speak_client.close()
             except Exception:
                 pass
 
-        async def _run(self):
+    async def _run(self):
+        """The actual test: log in, join, attach the listener, play/record."""
         print("[mini] logging in ...")
+
+        # start() runs the login handshake AND the gateway. Mixing
+        # login() with a bare connect() leaked tasks and could hang,
+        # so we let discord.py-self do both in one call.
         asyncio.create_task(self.listen_client.start(LISTEN_TOKEN))
-        asyncio.create_task(self.speak_client.start(SPEAKER_TOKEN))
+        if self.speak_client is not None:
+            asyncio.create_task(self.speak_client.start(SPEAKER_TOKEN))
         await asyncio.gather(
             self.listen_client.wait_until_ready(),
-            self.speak_client.wait_until_ready())
+            *([self.speak_client.wait_until_ready()]
+              if self.speak_client is not None else []))
         print("[mini] logged in")
 
         vc_listen = await self._join(self.listen_client, LISTEN_NAME)
 
-        # attach the app's own listener, and tap what it sends to the speaker
+        # Attach the app's own listener, and tap what it sends to the
+        # speaker so we can analyse exactly what the app heard.
         listener = vl.VoiceListener(vc_listen)
         captured = []
         lock = threading.Lock()
@@ -180,12 +197,17 @@ class MiniVoice:
             print("[mini] listener could not attach")
             return
 
+        # listen-only mode: print the counters every 2 s for a minute.
         if MODE == "listen":
             for _ in range(30):
                 await asyncio.sleep(2)
                 print("[mini]", listener.stats())
             return
 
+        # tone mode: the second client plays a sine, we record what we hear.
+        if self.speak_client is None:
+            print("[mini] tone mode needs a second account")
+            return
         vc_speak = await self._join(self.speak_client, SPEAK_NAME)
         src = voice_listen_source(TONE_WAV)
         if src is None:
@@ -212,30 +234,51 @@ class MiniVoice:
 
 
 def voice_listen_source(path):
+    """Build a plain 48 kHz / 16-bit source (no volume, no boost)."""
     return build_audio_source(path)
 
 
 def analyze_tone(frames):
+    """Report whether the capture contains a clean 440 Hz tone.
+
+    The capture can be shorter than the ideal 5 s window (for example if
+    playback stopped early), so the middle slice is clamped to whatever
+    we actually got instead of assuming a fixed length.
+    """
     pcm = b"".join(frames)
     n = len(pcm) // 2
     if n == 0:
         print("[mini] !! nothing reached the speaker")
         return
+
     samples = array.array("h")
     samples.frombytes(pcm[:n * 2])
     # de-interleave: analyse the left channel only (stereo shares the tone)
     left = samples[0::2]
-    # take a steady middle chunk (skip the first second)
-    mid = left[48000:48000 + 48000 * 4]
-    mono = [float(mid[i]) for i in range(0, len(mid), 2)]
-    rms = math.sqrt(sum(v * v for v in mid) / max(1, len(mid)))
+
+    # take a steady middle chunk, but never ask for more than we have
+    if len(left) <= 48000:
+        mid = left[:]
+    else:
+        start = 48000
+        end = min(len(left), start + 48000 * 4)
+        mid = left[start:end]
+
+    if not mid:
+        print("[mini] capture too short to analyse")
+        return
+
+    level = rms(mid)
     print(f"[mini] wrote {CAPTURE_WAV}  frames={len(frames)}  "
-          f"samples={n}  rms={rms:.0f}")
+          f"samples={n}  rms={level:.0f}")
+
     cands = [110, 220, 330, 440, 550, 660, 880, 1200]
     mags = {f: goertzel(mid, 48000, f) for f in cands}
     best = max(mags, key=lambda k: mags[k])
     print("[mini] tone energy: " +
-          "  ".join(f"{f:.0f}Hz={m / 1000:.0f}k" for f, m in sorted(mags.items())))
+          "  ".join(f"{f:.0f}Hz={m / 1000:.0f}k"
+                    for f, m in sorted(mags.items())))
+
     if abs(best - TONE_HZ) < 1.0:
         print(f"[mini] RESULT: PASS - heard the {TONE_HZ:.0f} Hz tone "
               f"(mag={goertzel(mid, 48000, TONE_HZ):.0f})")
@@ -257,8 +300,10 @@ SPEAK_NAME = ""
 def main():
     global MODE, LISTEN_TOKEN, SPEAKER_TOKEN, LISTEN_NAME, SPEAK_NAME
     global GUILD_ID, CHANNEL_ID
+
     args = sys.argv[1:]
-    MODE = args[0] if args and args[0] in ("listen", "tone", "analyze") else "listen"
+    MODE = args[0] if args and args[0] in ("listen", "tone", "analyze") \
+        else "listen"
 
     # optional --guild / --channel override (Socialize by default)
     for i, a in enumerate(args):
@@ -267,19 +312,25 @@ def main():
         elif a == "--channel" and i + 1 < len(args):
             CHANNEL_ID = int(args[i + 1])
 
+    # `analyze` re-checks the last capture on disk, no login needed.
     if MODE == "analyze":
         with wave.open(CAPTURE_WAV, "rb") as w:
             pcm = w.readframes(w.getnframes())
-        print(f"[mini] analysing {CAPTURE_WAV} ({len(pcm) // 4} stereo frames)")
+        print(f"[mini] analysing {CAPTURE_WAV} "
+              f"({len(pcm) // 4} stereo frames)")
         analyze_tone([pcm])
         return
 
-    accs = load_accounts()
+    # tone mode needs the reference WAV; it is generated on the fly so
+    # there is no binary asset to ship in the repo.
     if MODE == "tone":
         make_tone(TONE_WAV, TONE_HZ, 25.0)
 
+    accs = load_accounts()
     by = {a.get("name", "").lower(): a for a in accs}
     listen = by.get("redbull") or accs[0]
+    # pick a second account for the speaker side; fall back to the first
+    # if the user only has one.
     speak = next((a for a in accs if a is not listen), accs[0])
     LISTEN_TOKEN, LISTEN_NAME = listen["token"], listen.get("name", "?")
     SPEAKER_TOKEN, SPEAK_NAME = speak["token"], speak.get("name", "?")
@@ -287,6 +338,7 @@ def main():
     print(f"[mini] mode={MODE} listener={LISTEN_NAME} speaker={SPEAK_NAME} "
           f"guild={GUILD_ID} channel={CHANNEL_ID}")
 
+    # `speak` is None for listen mode - MiniVoice handles that.
     mini = MiniVoice(listen, speak, GUILD_ID, CHANNEL_ID)
     try:
         asyncio.run(mini.run())
