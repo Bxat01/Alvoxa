@@ -1,16 +1,16 @@
 <div align="center">
 
-<img src="docs/logo.svg" width="112" alt="VoiceHive logo">
+<img src="https://res.cloudinary.com/ddqedxovk/image/upload/v1792509644/qje18xzksj21xm1hj6pc.png" width="112" alt="VoiceHive logo">
 
 # VoiceHive
 
 **One window for a pile of Discord accounts — join channels, play audio, and actually hear the room.**
 
-![Version](https://img.shields.io/badge/version-0.0.1--beta-orange)
-![Python](https://img.shields.io/badge/python-3.11%2B-3776AB?logo=python&logoColor=white)
+![Version](https://img.shields.io/badge/version-0.0.2--beta-orange)
+![Python](https://img.shields.io/badge/python-3.13%2B-3776AB?logo=python&logoColor=white)
 ![Platform](https://img.shields.io/badge/platform-Windows-0078D4?logo=windows&logoColor=white)
 ![License](https://img.shields.io/badge/license-MIT-3ba55c)
-![Dependencies](https://img.shields.io/badge/dependencies-1-brightgreen)
+![Dependencies](https://img.shields.io/badge/dependencies-2-brightgreen)
 
 </div>
 
@@ -18,7 +18,7 @@
 
 > ### ⚠️ Beta, and use at your own risk
 >
-> This is **v0.0.1-beta**. It works, but it is early and things break.
+> This is **v0.0.2-beta**. It works, but it is early and things break.
 >
 > Automating a **user** account breaks Discord's Terms of Service. Your account
 > can get rate-limited, suspended or banned, and the ban can land by account,
@@ -84,6 +84,63 @@ mute / record / test-tone buttons.
 
 <img src="docs/Routing.png" width="920" alt="VoiceHive routing window">
 
+
+## What's new in v0.0.2-beta
+
+This release is mostly about **making listening actually work** on modern
+servers, plus a few quality-of-life fixes.
+
+### Voice receive fixes
+
+- **AES-256-GCM transport support.** Discord now defaults to
+  `aead_aes256_gcm_rtpsize` on most servers. v0.0.1 didn't try that cipher at
+  all, so on most channels every packet failed to decrypt and you heard
+  silence. v0.0.2 tries all five transport ciphers (AES-256-GCM first).
+- **DAVE (E2EE) is now required at import.** `voice_listen.py` exports
+  `DAVEY_OK` explicitly; a missing `davey` install used to crash listening with
+  a `NameError` instead of telling you what was wrong.
+- **Stall watchdog re-binds on its own** when Discord moves the media server
+  without reconnecting the voice client.
+- **Auto-un-deafen** is more aggressive: if the account is deafened while
+  listening, the app quietly turns off the deafen flag and keeps going.
+- **Opus loader is no longer skipped** — `ensure_opus()` was returning early
+  when the bundled DLL wasn't found; v0.0.2 falls back to loading it from the
+  `discord.py-self` package directory.
+
+### Playback fixes
+
+- **`build_audio_source` no longer returns `None`** when ffmpeg is present. The
+  old code had an early `return None` that meant "play a file" silently did
+  nothing on machines with ffmpeg installed.
+- **`-stream_loop` is now an input option** and `-ss` is an output option, so
+  looping + seeking gives the right second instead of a silent gap.
+- **Volume / Boost sliders are debounced** (80 ms) so a slider drag doesn't
+  spawn one async task per pixel.
+- **`_audio_path_or_none` no longer silently falls back** to the previously
+  played file if you typed a path that doesn't exist.
+
+### Join-invite fix
+
+- **`accept_invite` doesn't exist on `discord.Client`.** v0.0.1 called it
+  anyway and every "Join Server" press failed with `AttributeError`. v0.0.2
+  calls the REST route directly (`POST /invites/{code}`) and maps the HTTP
+  status to a readable error (invalid invite, rate limited, captcha, banned).
+
+### Quality of life
+
+- **`_WavFileSource` rejects >2-channel WAVs** with a clear error instead of
+  emitting garbage PCM.
+- **`probe_duration` is thread-safe** and no longer freezes the Tk main thread
+  the first time you play a file.
+- **Guild combo is cached** by a signature, so `refresh()` doesn't rebuild it
+  every 500 ms.
+- **`RoutingWindow` pauses its refresh while hidden** and no longer stacks
+  `after()` calls.
+
+> Still broken / known issues: on very quiet channels the stall watchdog can
+> re-bind every 45 s; DAVE resolution for speakers who were already talking
+> before you joined still takes a few packets. Both are cosmetic.
+
 ## Features
 
 - As many accounts as you like, each with its own state, name and avatar.
@@ -94,6 +151,11 @@ mute / record / test-tone buttons.
   Discord error.
 - Live listen: every speaker in the channel that account is sitting in, mixed
   into your speakers.
+- **All five Discord voice transport ciphers** are tried, including
+  `aead_aes256_gcm_rtpsize` (the default on modern servers) and both
+  XChaCha20-Poly1305 and XSalsa20 variants.
+- **DAVE / E2EE voice receive**, with peer-key probing so speakers who were
+  already talking before you joined still come through.
 - Per-speaker volume sliders and a mute-for-me toggle.
 - Record what you hear — the ⏺ button dumps the last 10 seconds to a WAV file.
 - A speaker test tone, so you can tell "no audio" apart from "wrong output
@@ -101,16 +163,22 @@ mute / record / test-tone buttons.
 - Play an audio file into a channel, with optional looping and its own
   volume/boost controls.
 - A routing window for fanning accounts out across servers and channels.
-- Auto-un-deafen: Discord doesn't send audio to a deafened member, so the app
-  quietly undoes it while the listener is on.
-- A stall watchdog: if packets stop arriving on a channel that's clearly alive,
-  the listener gets re-attached on its own.
+- **Auto-un-deafen**: Discord doesn't send audio to a deafened member, so the
+  app quietly undoes it while the listener is on.
+- **Stall watchdog**: if packets stop arriving on a channel that's clearly
+  alive, the listener gets re-attached on its own.
+- **Join-server via the REST API** (no `accept_invite` on `discord.Client`),
+  with clear error messages for invalid invites, rate limits, captchas and
+  bans.
 
 ## Requirements
 
 - Windows 10 or 11
-- Python 3.11+ (developed on 3.13)
-- `discord.py-self[voice]`
+- **Python 3.13+** (3.11 and 3.12 are not supported — `audioop` was removed
+  in 3.13 and VoiceHive relies on that removal)
+- `discord.py-self[voice]` (this pulls in libopus bindings and `davey`)
+- `pynacl` (usually installed automatically, but `ensure_opus()` and the
+  transport decryptors need it explicitly)
 - FFmpeg, only for the "play a file" feature. It's found on `PATH`, in
   `%LOCALAPPDATA%\Microsoft\WinGet\Links\ffmpeg.exe`, or as `ffmpeg.exe` next to
   `main.py`.
@@ -159,12 +227,22 @@ Two more windows open from the top bar:
 voice UDP socket ──► add_socket_listener
         │
         ├─ parse RTP header (plus the encrypted header extension)
-        ├─ decrypt payload      ── davey (DAVE / E2EE) when the channel uses it
+        ├─ try 5 transport ciphers in order:
+        │     aead_aes256_gcm_rtpsize        ← modern servers default here
+        │     aead_xchacha20_poly1305_rtpsize
+        │     xsalsa20_poly1305
+        │     xsalsa20_poly1305_suffix
+        │     xsalsa20_poly1305_lite
+        ├─ DAVE / E2EE decrypt  ── davey, with peer-key probing
         ├─ Opus decode          ── discord.opus (libopus that ships with discord.py-self)
         ├─ mix into a small jitter buffer keyed on the RTP timestamp
         │                          (~4 frames, so late packets still land in order)
         └─ winmm waveOut        ── ctypes, nothing extra to install
 ```
+
+The AES-256-GCM path was the missing piece in v0.0.1: Discord switched most
+channels to it, and a client that only knows XSalsa20 / XChaCha20 decrypts
+zero packets and plays silence forever.
 
 A few things I ran into, in case you want to poke at it:
 
@@ -196,9 +274,21 @@ The account row says what happened instead of spinning forever:
 ## Troubleshooting
 
 **I hear nothing.**
-Check the account isn't deafened (the app un-deafens it while listening), check
-your Windows output device, and press **Test my speakers**. Silent tone means the
-problem is your output device, not Discord.
+Run the diagnostics first:
+
+```bat
+py -3.13 -c "import voice_listen; print('opus:', voice_listen.ensure_opus()); print('nacl:', voice_listen.NACL_OK); print('davey:', voice_listen.DAVEY_OK)"
+```
+
+All three must print `True`. If `davey` prints `False`, run:
+
+```bat
+py -3.13 -m pip install davey
+```
+
+Then check the account isn't deafened (the app un-deafens it while listening),
+check your Windows output device, and press **Test my speakers**. Silent tone
+means the problem is your output device, not Discord.
 
 **The audio crackles.**
 You're probably clipping. Pull **Listen volume** / **Boost** back towards 100% —
@@ -237,6 +327,12 @@ VoiceHive/
   and `accounts.json` is a plain local file you can delete at any time.
 - One session per token. If you're logged into the same account somewhere else,
   the older session gets dropped.
+- **`davey` and `pynacl` must both be importable.** `discord.py-self[voice]`
+  normally installs them, but on some Python 3.13 setups one of them is skipped.
+  If listening doesn't work, run the diagnostics in
+  [Troubleshooting](#troubleshooting) before opening an issue.
+- **Playback needs FFmpeg** for anything other than a 48 kHz / 16-bit / mono or
+  stereo WAV. The bundled `_WavFileSource` is a fallback, not a full decoder.
 - Read the [disclaimer](SECURITY.md#disclaimer-and-terms-of-use) before you
   point this at an account you'd be sad to lose.
 
