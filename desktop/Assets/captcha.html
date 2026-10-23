@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Verification</title>
+<style>
+  html, body {
+    margin: 0;
+    height: 100%;
+    background: #14161C;
+    color: #E8EBF2;
+    font-family: "Segoe UI", system-ui, sans-serif;
+  }
+  #wrap {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    height: 100%;
+    gap: 16px;
+    padding: 24px;
+    box-sizing: border-box;
+    text-align: center;
+  }
+  #who { font-size: 14px; font-weight: 600; }
+  #what { font-size: 12.5px; color: #A6AEBE; max-width: 380px; line-height: 1.5; }
+  #slot { min-height: 90px; display: flex; align-items: center; }
+  #state { font-size: 12px; color: #6E7789; min-height: 18px; }
+  .bad { color: #FF9AA1 !important; }
+</style>
+</head>
+<body>
+  <div id="wrap">
+    <div id="who">Verification needed</div>
+    <div id="what">
+      Discord asked for a human check. Complete the challenge below; the app
+      will show whether Discord accepts your response.
+    </div>
+    <div id="slot"></div>
+    <div id="state">loading the challenge…</div>
+  </div>
+
+<script>
+  // Report progress back to the window that opened this page.
+  function report(state, text, bad) {
+    var el = document.getElementById("state");
+    el.textContent = text;
+    el.className = bad ? "bad" : "";
+    try {
+      window.chrome.webview.postMessage(JSON.stringify({ kind: state, text: text }));
+    } catch (e) {
+      // not running inside the app
+    }
+  }
+
+  function token(value) {
+    try {
+      window.chrome.webview.postMessage(JSON.stringify({ kind: "token", token: value }));
+    } catch (e) { /* nothing else we can do */ }
+  }
+
+  function expired() {
+    report("expired", "That challenge expired. Tick the box again.", true);
+  }
+
+  function failed() {
+    report("failed", "The challenge could not be loaded.", true);
+  }
+
+  function param(name) {
+    var match = new RegExp("[?&]" + name + "=([^&]*)").exec(window.location.search);
+    return match ? decodeURIComponent(match[1].replace(/\+/g, " ")) : "";
+  }
+
+  var sitekey = param("sitekey");
+  var service = (param("service") || "hcaptcha").toLowerCase();
+  var rqdata = param("rqdata");
+
+  function start() {
+    if (!sitekey) {
+      report("failed", "Discord did not send a site key, so there is nothing to show.", true);
+      return;
+    }
+
+    if (service !== "hcaptcha") {
+      report("failed", "This one needs " + service + ", which the built-in browser cannot show yet.", true);
+      return;
+    }
+
+    var script = document.createElement("script");
+    script.src = "https://js.hcaptcha.com/1/api.js?onload=onLoaded&render=explicit";
+    script.async = true;
+    script.defer = true;
+    script.onerror = failed;
+    document.head.appendChild(script);
+  }
+
+  window.onLoaded = function () {
+    try {
+      var options = { sitekey: sitekey, theme: "dark", callback: token, "expired-callback": expired, "error-callback": failed };
+      if (rqdata) { options.rqdata = rqdata; }
+      window.hcaptcha.render(document.getElementById("slot"), options);
+      report("ready", "Solve the challenge to carry on.");
+    } catch (e) {
+      report("failed", "The challenge would not start: " + e.message, true);
+    }
+  };
+
+  window.onerror = function () { failed(); };
+  start();
+</script>
+</body>
+</html>
