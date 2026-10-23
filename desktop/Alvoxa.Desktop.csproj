@@ -1,0 +1,97 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Alvoxa desktop - WPF, .NET Framework 4.8.
+
+  Deliberately classic (non-SDK) so the machine's VS Build Tools can compile it
+  with plain MSBuild; the .NET Framework 4.8 runtime that ships with Windows is
+  all the end user needs.  Files are picked up with globs so adding a view does
+  not mean editing this file.
+-->
+<Project ToolsVersion="15.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <PropertyGroup>
+    <Configuration Condition=" '$(Configuration)' == '' ">Release</Configuration>
+    <Platform Condition=" '$(Platform)' == '' ">AnyCPU</Platform>
+    <ProjectGuid>{A7C4E1D2-9F3B-4E6A-B2C8-5D1E7F0A9B41}</ProjectGuid>
+    <OutputType>WinExe</OutputType>
+    <RootNamespace>Alvoxa</RootNamespace>
+    <AssemblyName>Alvoxa</AssemblyName>
+    <TargetFrameworkVersion>v4.8</TargetFrameworkVersion>
+    <FrameworkPathOverride>C:\Windows\Microsoft.NET\Framework64\v4.0.30319</FrameworkPathOverride>
+    <PlatformTarget>x64</PlatformTarget>
+    <LangVersion>7.3</LangVersion>
+    <WarningLevel>4</WarningLevel>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <DefineConstants>TRACE</DefineConstants>
+    <DebugSymbols>false</DebugSymbols>
+    <Optimize>true</Optimize>
+    <OutputPath>bin\Release\</OutputPath>
+    <WebView2PackagePath Condition=" '$(WebView2PackagePath)' == '' ">$(LOCALAPPDATA)\Alvoxa\build-deps\Microsoft.Web.WebView2.1.0.4258.31</WebView2PackagePath>
+    <!-- The gold fish, as it appears in the taskbar and the Explorer window. -->
+    <ApplicationIcon>Assets\alvoxa.ico</ApplicationIcon>
+  </PropertyGroup>
+
+  <PropertyGroup Condition=" '$(Configuration)' == 'Debug' ">
+    <OutputPath>bin\Debug\</OutputPath>
+    <DefineConstants>DEBUG;TRACE</DefineConstants>
+    <Optimize>false</Optimize>
+    <DebugSymbols>true</DebugSymbols>
+  </PropertyGroup>
+
+  <ItemDefinitionGroup>
+    <ApplicationDefinition>
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </ApplicationDefinition>
+    <Page>
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
+  </ItemDefinitionGroup>
+
+  <ItemGroup>
+    <Reference Include="System" />
+    <Reference Include="System.Core" />
+    <Reference Include="System.Xaml" />
+    <Reference Include="WindowsBase" />
+    <Reference Include="PresentationCore" />
+    <Reference Include="PresentationFramework" />
+    <!-- Used for the engine's JSON: no third-party packages, it is in the
+         framework itself. -->
+    <Reference Include="System.Web.Extensions" />
+    <Reference Include="System.Speech" />
+    <Reference Include="Microsoft.Web.WebView2.Core">
+      <HintPath>$(WebView2PackagePath)\lib\net462\Microsoft.Web.WebView2.Core.dll</HintPath>
+      <Private>True</Private>
+    </Reference>
+    <Reference Include="Microsoft.Web.WebView2.Wpf">
+      <HintPath>$(WebView2PackagePath)\lib\net462\Microsoft.Web.WebView2.Wpf.dll</HintPath>
+      <Private>True</Private>
+    </Reference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <ApplicationDefinition Include="App.xaml" />
+    <Page Include="**\*.xaml" Exclude="App.xaml;bin\**\*;obj\**\*" />
+    <Compile Include="**\*.cs" Exclude="bin\**\*.cs;obj\**\*.cs" />
+    <!-- The native half of WebView2. It has to end up beside the exe, not in
+         a sub-folder, or the managed wrapper cannot find it at runtime. -->
+    <None Include="$(WebView2PackagePath)\runtimes\win-x64\native\WebView2Loader.dll">
+      <Link>WebView2Loader.dll</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The three marks: white for night, black for day, gold for the window
+         and the taskbar. Embedded so the app can be a single folder. -->
+    <Resource Include="Assets\*.png" />
+    <Resource Include="Assets\alvoxa.ico" />
+    <!-- The page the captcha browser opens. Copied beside the exe: WebView2
+         reads it from disk through a virtual host, so it is a real file. -->
+    <Content Include="Assets\captcha.html">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+  </ItemGroup>
+
+  <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
+</Project>
