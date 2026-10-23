@@ -1,45 +1,48 @@
-<div align="center">
+﻿<div align="center">
 
-<img src="https://res.cloudinary.com/ddqedxovk/image/upload/v1792509644/qje18xzksj21xm1hj6pc.png" width="112" alt="VoiceHive logo">
+<img src="desktop/Assets/mark-gold.png" width="112" alt="Alvoxa logo">
 
-# VoiceHive
+# Alvoxa
 
-**One window for a pile of Discord accounts — join channels, play audio, and actually hear the room.**
+**One window for a pile of Discord accounts â€” join channels, play audio, and actually hear the room.**
 
-![Version](https://img.shields.io/badge/version-0.0.2--beta-orange)
-![Python](https://img.shields.io/badge/python-3.13%2B-3776AB?logo=python&logoColor=white)
+![Version](https://img.shields.io/badge/version-0.0.4-orange)
+![Python](https://img.shields.io/badge/python-3.11%2B-3776AB?logo=python&logoColor=white)
 ![Platform](https://img.shields.io/badge/platform-Windows-0078D4?logo=windows&logoColor=white)
 ![License](https://img.shields.io/badge/license-MIT-3ba55c)
-![Dependencies](https://img.shields.io/badge/dependencies-2-brightgreen)
+![Dependencies](https://img.shields.io/badge/dependencies-1-brightgreen)
 
 </div>
 
 ---
 
-> ### ⚠️ Beta, and use at your own risk
+> ### âš ï¸ Beta, and use at your own risk
 >
-> This is **v0.0.2-beta**. It works, but it is early and things break.
+> This is **v0.0.4**. It works, but it is early and things break.
 >
 > Automating a **user** account breaks Discord's Terms of Service. Your account
 > can get rate-limited, suspended or banned, and the ban can land by account,
-> by IP/network or by device — so **other accounts on the same connection,
+> by IP/network or by device â€” so **other accounts on the same connection,
 > including your main one, can be affected even if you never used this tool on
 > them**. I have no control over that and take no responsibility for it. Don't
 > run this on an account you care about.
 >
-> Full text: [SECURITY.md → Disclaimer and terms of use](SECURITY.md#disclaimer-and-terms-of-use).
+> Full text: [SECURITY.md â†’ Disclaimer and terms of use](SECURITY.md#disclaimer-and-terms-of-use).
 
 ## What is this?
 
-VoiceHive is a Windows desktop app that keeps several Discord accounts signed in
+Alvoxa is a Windows desktop app that keeps several Discord accounts signed in
 at the same time and drives their voice connections from one screen. Send every
 account to the same channel, split them across servers, mute or deafen them one
-by one, play an audio file into a channel, and — the part that took me the
-longest — **listen to what's actually happening in the channel** through your
+by one, play an audio file into a channel, and â€” the part that took me the
+longest â€” **listen to what's actually happening in the channel** through your
 own speakers.
 
-It's a Tkinter app, so it opens instantly and there's nothing to compile. The
-only runtime dependency is `discord.py-self` with the voice extra.
+It's one program in two halves â€” a Python engine that does the talking and a
+small WPF window that does the drawing. `Alvoxa.bat` builds the window on first
+run and starts both together. The first build downloads and verifies its pinned
+Windows build dependencies. The only Python runtime dependency is
+`discord.py-self` with the voice extra.
 
 ## Why I built it
 
@@ -52,94 +55,37 @@ along the way.
 
 The receive side is the interesting part. discord.py-self hands you the voice
 socket and the `SPEAKING` event, which is enough for both the packets and the
-`ssrc → user_id` map. After that it's decrypt (DAVE/E2EE when the channel uses
-it) → Opus decode → mix → play. Playback goes through `winmm` via `ctypes`, so
+`ssrc â†’ user_id` map. After that it's decrypt (DAVE/E2EE when the channel uses
+it) â†’ Opus decode â†’ mix â†’ play. Playback goes through `winmm` via `ctypes`, so
 nothing extra gets installed.
 
 ## Screenshots
 
-**Dashboard** — account state, quick actions, and the link back to this repo.
+**Dashboard** â€” account state, quick actions, and the link back to this repo.
 
-<img src="docs/Dashboard.png" width="920" alt="VoiceHive dashboard">
+<img src="docs/Dashboard.png" width="920" alt="Alvoxa dashboard">
 
-**Accounts** — add, edit and bulk-import your tokens.
+**Accounts** â€” add, edit and bulk-import your tokens.
 
-<img src="docs/Account.png" width="920" alt="VoiceHive accounts tab">
+<img src="docs/Account.png" width="920" alt="Alvoxa accounts tab">
 
-**Join Server** — accept an invite with every selected account at once.
+**Join Server** â€” accept an invite with every selected account at once.
 
-<img src="docs/Join Server.png" width="920" alt="VoiceHive join server tab">
+<img src="docs/Join Server.png" width="920" alt="Alvoxa join server tab">
 
-**Voice** — search a server or channel by name and send accounts there, play an
+**Voice** â€” search a server or channel by name and send accounts there, play an
 audio file, and open the Live Listen window.
 
-<img src="docs/Voice.png" width="920" alt="VoiceHive voice tab">
+<img src="docs/Voice.png" width="920" alt="Alvoxa voice tab">
 
-**Live Listen & Members** — who is in the channel, per-speaker volume, and the
+**Live Listen (Discord-style tiles, green ring while talking, mute per user)** â€” who is in the channel, per-speaker volume, and the
 mute / record / test-tone buttons.
 
-<img src="docs/Live Listen.png" width="920" alt="VoiceHive live listen window">
+<img src="docs/Live Listen.png" width="920" alt="Alvoxa live listen window">
 
-**Routing** — fan the accounts out over different servers and channels.
+**Routing** â€” fan the accounts out over different servers and channels.
 
-<img src="docs/Routing.png" width="920" alt="VoiceHive routing window">
-
-
-## What's new in v0.0.2-beta
-
-This release is mostly about **making listening actually work** on modern
-servers, plus a few quality-of-life fixes.
-
-### Voice receive fixes
-
-- **AES-256-GCM transport support.** Discord now defaults to
-  `aead_aes256_gcm_rtpsize` on most servers. v0.0.1 didn't try that cipher at
-  all, so on most channels every packet failed to decrypt and you heard
-  silence. v0.0.2 tries all five transport ciphers (AES-256-GCM first).
-- **DAVE (E2EE) is now required at import.** `voice_listen.py` exports
-  `DAVEY_OK` explicitly; a missing `davey` install used to crash listening with
-  a `NameError` instead of telling you what was wrong.
-- **Stall watchdog re-binds on its own** when Discord moves the media server
-  without reconnecting the voice client.
-- **Auto-un-deafen** is more aggressive: if the account is deafened while
-  listening, the app quietly turns off the deafen flag and keeps going.
-- **Opus loader is no longer skipped** — `ensure_opus()` was returning early
-  when the bundled DLL wasn't found; v0.0.2 falls back to loading it from the
-  `discord.py-self` package directory.
-
-### Playback fixes
-
-- **`build_audio_source` no longer returns `None`** when ffmpeg is present. The
-  old code had an early `return None` that meant "play a file" silently did
-  nothing on machines with ffmpeg installed.
-- **`-stream_loop` is now an input option** and `-ss` is an output option, so
-  looping + seeking gives the right second instead of a silent gap.
-- **Volume / Boost sliders are debounced** (80 ms) so a slider drag doesn't
-  spawn one async task per pixel.
-- **`_audio_path_or_none` no longer silently falls back** to the previously
-  played file if you typed a path that doesn't exist.
-
-### Join-invite fix
-
-- **`accept_invite` doesn't exist on `discord.Client`.** v0.0.1 called it
-  anyway and every "Join Server" press failed with `AttributeError`. v0.0.2
-  calls the REST route directly (`POST /invites/{code}`) and maps the HTTP
-  status to a readable error (invalid invite, rate limited, captcha, banned).
-
-### Quality of life
-
-- **`_WavFileSource` rejects >2-channel WAVs** with a clear error instead of
-  emitting garbage PCM.
-- **`probe_duration` is thread-safe** and no longer freezes the Tk main thread
-  the first time you play a file.
-- **Guild combo is cached** by a signature, so `refresh()` doesn't rebuild it
-  every 500 ms.
-- **`RoutingWindow` pauses its refresh while hidden** and no longer stacks
-  `after()` calls.
-
-> Still broken / known issues: on very quiet channels the stall watchdog can
-> re-bind every 45 s; DAVE resolution for speakers who were already talking
-> before you joined still takes a few packets. Both are cosmetic.
+<img src="docs/Routing.png" width="920" alt="Alvoxa routing window">
 
 ## Features
 
@@ -151,103 +97,167 @@ servers, plus a few quality-of-life fixes.
   Discord error.
 - Live listen: every speaker in the channel that account is sitting in, mixed
   into your speakers.
-- **All five Discord voice transport ciphers** are tried, including
-  `aead_aes256_gcm_rtpsize` (the default on modern servers) and both
-  XChaCha20-Poly1305 and XSalsa20 variants.
-- **DAVE / E2EE voice receive**, with peer-key probing so speakers who were
-  already talking before you joined still come through.
 - Per-speaker volume sliders and a mute-for-me toggle.
-- Record what you hear — the ⏺ button dumps the last 10 seconds to a WAV file.
+- Record what you hear â€” the âº button dumps the last 10 seconds to a WAV file.
 - A speaker test tone, so you can tell "no audio" apart from "wrong output
   device".
 - Play an audio file into a channel, with optional looping and its own
   volume/boost controls.
 - A routing window for fanning accounts out across servers and channels.
-- **Auto-un-deafen**: Discord doesn't send audio to a deafened member, so the
-  app quietly undoes it while the listener is on.
-- **Stall watchdog**: if packets stop arriving on a channel that's clearly
-  alive, the listener gets re-attached on its own.
-- **Join-server via the REST API** (no `accept_invite` on `discord.Client`),
-  with clear error messages for invalid invites, rate limits, captchas and
-  bans.
+- Mini Discord: read a channel and write in it, with Discord's own padlock on
+  the channels that are not for everyone, and an eye button that hides or
+  reveals the hidden ones. A channel you cannot write in is still listed, marked
+  **read only**.
+- A writing box shaped like Discord's: the emoji chooser and the upload button
+  sit inside it, a custom emoji appears as its real picture as you pick it, and
+  an upload is measured against the **server's own limit** before it is sent. A
+  message Discord refuses says why, under the box.
+- Emoji in colour, custom ones included: the same Twemoji pictures Discord uses
+  are fetched once and drawn inline, and `<:name:id>` markup is drawn as the
+  real picture. Reactions that are already on a message can be reused with one
+  click â€” which is the only way to send a custom one.
+- Pictures on a message are drawn inline and cached on disk; video and audio
+  open in the system player. A small avatar strip at the bottom of Mini Discord
+  always shows which account you are reading as.
+- Voice, laid out as the question: server, then channel, both searchable, then
+  **who is already in the channel** (seen before joining, as the small avatars
+  Discord draws under a channel - click one to pick it), then the accounts -
+  each with a green or amber box saying whether it is in the picked server.
+- Voice bulk actions: **Send all here** (every account that is in the picked
+  server), **Move playing here** (gather everyone who is playing into the picked
+  channel - a move keeps the sound going), **All leave**, **Mute all**,
+  **Deafen all**.
+- Reactions: paste a message link and the message is drawn the way Discord draws
+  it, with its own reactions as pills - click one and every ticked account sends
+  exactly that, custom emoji included.
+- Routing tells you whether the accounts can reach the destination: the server
+  list says how many of the ticked accounts are in each server, and a move for an
+  account that is not in the server is skipped with a reason instead of failing.
+- Auto-un-deafen: Discord doesn't send audio to a deafened member, so the app
+  quietly undoes it while the listener is on.
+- A stall watchdog: if packets stop arriving on a channel that's clearly alive,
+  the listener gets re-attached on its own.
+
+## What it is
+
+Two halves of one program:
+
+| Half | Where | What it is |
+| --- | --- | --- |
+| **Engine** | `engine/` | Python. Accounts, voice, listening, routing. No UI. |
+| **Window** | `desktop/` | C# WPF. Every button and every pixel. |
+
+The window starts the engine itself and talks to it over a pipe, so you never
+start them one at a time. Double-click `Alvoxa.bat` and both come up together.
 
 ## Requirements
 
-- Windows 10 or 11
-- **Python 3.13+** (3.11 and 3.12 are not supported — `audioop` was removed
-  in 3.13 and VoiceHive relies on that removal)
-- `discord.py-self[voice]` (this pulls in libopus bindings and `davey`)
-- `pynacl` (usually installed automatically, but `ensure_opus()` and the
-  transport decryptors need it explicitly)
-- FFmpeg, only for the "play a file" feature. It's found on `PATH`, in
-  `%LOCALAPPDATA%\Microsoft\WinGet\Links\ffmpeg.exe`, or as `ffmpeg.exe` next to
-  `main.py`.
+- 64-bit Windows 10 version 1903 or later, or Windows 11
+- Python 3.11+ (developed on 3.13)
+- `discord.py-self[voice]` - the launcher installs it for you if it is missing
+- .NET Framework 4.8 or later - included with the supported Windows versions
+- Internet access on the first build so the pinned WebView2 SDK and Roslyn
+  compiler can be downloaded and hash-verified into `%LOCALAPPDATA%\Alvoxa`.
+- FFmpeg, only for the "play a file" feature. It is found on `PATH`, in
+  `%LOCALAPPDATA%\Microsoft\WinGet\Links\ffmpeg.exe`, or as `ffmpeg.exe` in the
+  project folder.
+- No Visual Studio or .NET SDK is required: `build.bat` uses the MSBuild tools
+  included with Windows and downloads pinned build dependencies outside the
+  repository.
+
+## Packaged builds
+
+Run `installer\build.bat` to create three distributable files in
+`installer\dist`:
+
+- `Alvoxa-Setup-Online-v0.0.4.exe` is the standard installer. It installs the
+  shared WebView2 runtime from Microsoft's online bootstrapper when needed.
+- `Alvoxa-Setup-Offline-v0.0.4.exe` is the complete installer. The WebView2
+  runtime is bundled app-locally, so setup itself works without internet.
+- `Alvoxa-Portable-v0.0.4.exe` is one compressed, self-extracting file with the
+  app, engine, and fixed WebView2 runtime. It does not install Alvoxa or need
+  internet to extract; Alvoxa still needs internet to connect to Discord.
+
+The portable launcher extracts next to itself when possible, or under
+`%LOCALAPPDATA%\Programs\Alvoxa\Portable` when its folder is read-only. These
+releases target 64-bit Windows 10 version 1903 or later and Windows 11. The
+app still requires the .NET Framework 4.8 or later provided by those Windows
+versions. FFmpeg remains optional and is needed only to play audio files.
+Account tokens and logs are stored under `%LOCALAPPDATA%\Alvoxa` and are not
+included in any release. Inno Setup 6.4+ is required only on the build machine.
 
 ## Quick start
 
 ```bat
-git clone https://github.com/xavort/VoiceHive
-cd VoiceHive
-run.bat
+git clone https://github.com/Bxat01/Alvoxa
+cd Alvoxa
+Alvoxa.bat
 ```
 
-`run.bat` checks for Python and the dependency, installs them if they're
-missing, then starts the app. By hand it's:
+`Alvoxa.bat` finds Python, installs the engine's one library if it is missing,
+builds the window if it has not been built yet, and starts it. By hand it is:
 
 ```bat
 py -3.13 -m pip install -r requirements.txt
-py -3.13 main.py
+build.bat
+desktop\bin\Release\Alvoxa.exe
 ```
 
-Then go to the **Accounts** tab and add a token — name, token, done. Tokens are
-written to `accounts.json` right next to `main.py`. That file is git-ignored,
-and it should stay that way.
+Then go to the **Accounts** page and add a token - name, token, done. Tokens are
+written to `accounts.json` in the project folder. That file is git-ignored, and
+it should stay that way.
+
+The WebView2 SDK and Roslyn compiler are declared with pinned versions and
+SHA-256 hashes in `tools\restore-build-dependencies.ps1`. The script stores
+them under `%LOCALAPPDATA%\Alvoxa\build-deps`; no third-party DLLs or compiler
+binaries need to be committed to the repository.
 
 ## Using it
 
-| Tab | What it does |
+| Page | What it does |
 | --- | --- |
-| **Dashboard** | Live state for every account, plus mute / deafen / play actions. |
-| **Accounts** | Add, edit, remove, or bulk-import token lines (`name:token` per line). |
-| **Join Server** | Join a server from an invite for all selected accounts at once. |
-| **Voice** | Pick a server and channel (searchable) and send accounts there. |
+| **Dashboard** | Six numbers - accounts, online, in voice, playing, servers, listening - and one line for the engine. |
+| **Accounts** | Add, edit, remove, connect, or bulk-import tokens (paste a whole dump, or `name:token` lines). |
+| **Join Server** | Join a server from an invite for all selected accounts at once - each account gets its own result, or the reason it could not. |
+| **Servers** | The servers and channels each account is sitting in, with the server's icon. |
+| **Voice** | Pick a server, pick a voice channel (both searchable), see who is already inside as small avatars, then send the ticked accounts in â€” or use the bulk buttons: Send all here, Move playing here, All leave, Mute all, Deafen all. |
+| **Live Listen** | Who is in the channel, per-speaker volume, the mute / record / test-tone buttons. |
+| **Reactions** | Tick the accounts, pick a server and a channel (the server list says how many of them are in it), and react from the reactions already on a message - or paste a message link and the message is drawn with its reactions, ready to reuse. |
+| **Mini Discord** | Read a channel and write in it, with the emoji chooser and upload button inside the writing box, locks on private channels, and a button that shows or hides the hidden ones. |
+| **Routing** | Fan the accounts out over different servers and channels; the server list says which ones the ticked accounts are actually in. |
 
-Two more windows open from the top bar:
+Live Listen has its own window â€” the sidebar lists every account that's in a
+voice channel, pick one and hit **Start listening**, and everyone in that
+channel comes out of your speakers. **Test my speakers** plays a tone and
+**Save 10s** writes a WAV.
 
-- **🎧 Live Listen & Members** — the sidebar lists every account that's in a
-  voice channel. Pick one, hit **Start listening**, and everyone in that channel
-  comes out of your speakers. **Test my speakers** plays a tone, **⏺ Save 10s**
-  writes a WAV.
-- **🗺️ Route accounts to channels** — a grid of accounts × servers when you want
-  everyone in a different place.
+Two more windows open from inside the app:
+
+- **Settings** â€” theme, where `accounts.json` lives, and shortcuts to the
+  folders Alvoxa writes to.
+- **Captcha** â€” only when Discord asks for one. It is shown in the app and the
+  answer goes straight back to the engine.
+
+The sidebar also folds down to a strip of icons, from the button at the left of
+the title bar, so the window fits a narrow screen. The choice is remembered.
 
 ## How listening works
 
 ```
-voice UDP socket ──► add_socket_listener
-        │
-        ├─ parse RTP header (plus the encrypted header extension)
-        ├─ try 5 transport ciphers in order:
-        │     aead_aes256_gcm_rtpsize        ← modern servers default here
-        │     aead_xchacha20_poly1305_rtpsize
-        │     xsalsa20_poly1305
-        │     xsalsa20_poly1305_suffix
-        │     xsalsa20_poly1305_lite
-        ├─ DAVE / E2EE decrypt  ── davey, with peer-key probing
-        ├─ Opus decode          ── discord.opus (libopus that ships with discord.py-self)
-        ├─ mix into a small jitter buffer keyed on the RTP timestamp
-        │                          (~4 frames, so late packets still land in order)
-        └─ winmm waveOut        ── ctypes, nothing extra to install
+voice UDP socket â”€â”€â–º add_socket_listener
+        â”‚
+        â”œâ”€ parse RTP header (plus the encrypted header extension)
+        â”œâ”€ decrypt payload      â”€â”€ davey (DAVE / E2EE) when the channel uses it
+        â”œâ”€ Opus decode          â”€â”€ discord.opus (libopus that ships with discord.py-self)
+        â”œâ”€ mix into a small jitter buffer keyed on the RTP timestamp
+        â”‚                          (~4 frames, so late packets still land in order)
+        â””â”€ winmm waveOut        â”€â”€ ctypes, nothing extra to install
 ```
-
-The AES-256-GCM path was the missing piece in v0.0.1: Discord switched most
-channels to it, and a client that only knows XSalsa20 / XChaCha20 decrypts
-zero packets and plays silence forever.
 
 A few things I ran into, in case you want to poke at it:
 
 - The `SPEAKING` event on the voice websocket is the only source for the
-  `ssrc → user_id` map, so the websocket hook has to be in place before packets
+  `ssrc â†’ user_id` map, so the websocket hook has to be in place before packets
   start arriving.
 - Discord's E2EE header extension sits in front of the DAVE frame, and the
   length isn't signalled directly. The code tries the plausible split points and
@@ -255,9 +265,9 @@ A few things I ran into, in case you want to poke at it:
 - Playback is scheduled by RTP timestamp, not by arrival time. That's what keeps
   it from crackling.
 
-`voice_listen.py` is self-contained: it takes any discord.py-self `VoiceClient`
-and gives you decoded PCM. `mini_voice.py` is a small standalone client built on
-top of it, which I used to test the pipeline without the UI in the way.
+`engine/voice_listen.py` is self-contained: it takes any discord.py-self
+`VoiceClient` and gives you decoded PCM. The UI never touches it directly - the
+live-listen commands on the protocol drive it from `engine/listener.py`.
 
 ## When a join fails
 
@@ -268,30 +278,18 @@ The account row says what happened instead of spinning forever:
 | `channel is full` | The channel hit its user limit. |
 | `no permission` | The account is missing `CONNECT` on that channel. |
 | `channel is private/locked` | The channel is hidden or denied for that account. |
-| `joining voice…` / `moving voice…` | Handshake in progress. The app retries with a longer window before it gives up. |
+| `joining voiceâ€¦` / `moving voiceâ€¦` | Handshake in progress. The app retries with a longer window before it gives up. |
 | a raw Discord error | Passed through as-is so you can search for it. |
 
 ## Troubleshooting
 
 **I hear nothing.**
-Run the diagnostics first:
-
-```bat
-py -3.13 -c "import voice_listen; print('opus:', voice_listen.ensure_opus()); print('nacl:', voice_listen.NACL_OK); print('davey:', voice_listen.DAVEY_OK)"
-```
-
-All three must print `True`. If `davey` prints `False`, run:
-
-```bat
-py -3.13 -m pip install davey
-```
-
-Then check the account isn't deafened (the app un-deafens it while listening),
-check your Windows output device, and press **Test my speakers**. Silent tone
-means the problem is your output device, not Discord.
+Check the account isn't deafened (the app un-deafens it while listening), check
+your Windows output device, and press **Test my speakers**. Silent tone means the
+problem is your output device, not Discord.
 
 **The audio crackles.**
-You're probably clipping. Pull **Listen volume** / **Boost** back towards 100% —
+You're probably clipping. Pull **Listen volume** / **Boost** back towards 100% â€”
 both sliders go higher than that on purpose and will distort.
 
 **The first join into a server is slow.**
@@ -301,22 +299,43 @@ switching channels is basically instant.
 
 **"play a file" does nothing.**
 FFmpeg isn't on `PATH`. Install it (`winget install Gyan.FFmpeg`) or drop
-`ffmpeg.exe` next to `main.py`.
+`ffmpeg.exe` in the project folder.
 
 ## Project layout
 
 ```
-VoiceHive/
-├─ main.py                    # UI, account sessions, join/route/play logic
-├─ voice_listen.py            # receive pipeline: decrypt → decode → mix → waveOut
-├─ mini_voice.py              # standalone voice client used for testing
-├─ run.bat                    # install-if-needed + launch
-├─ screenshot.bat             # refresh the PNGs in docs/ from the running UI
-├─ clean.bat                  # remove __pycache__ and leftover WAV files
-├─ requirements.txt           # one line, on purpose
-├─ docs/                      # logo + screenshots
-└─ accounts.json              # your tokens (git-ignored, never commit this)
+Alvoxa/
+â”œâ”€ engine/                     # the Python half - accounts, voice, listening, routing
+â”‚  â”œâ”€ __main__.py              # entry point: python -m engine
+â”‚  â”œâ”€ engine.py                # the facade the protocol talks to
+â”‚  â”œâ”€ server.py                # request/response pump thread
+â”‚  â”œâ”€ loop.py                  # the one background asyncio thread
+â”‚  â”œâ”€ controller.py            # every command lands here
+â”‚  â”œâ”€ accounts.py  audio.py  chat.py  guilds.py  invites.py
+â”‚  â”œâ”€ listener.py  voice_listen.py  reactions.py  captcha.py
+â”‚  â”œâ”€ scheduler.py  worker.py  deps.py  errors.py  log.py
+â”‚  â””â”€ config.py  protocol.py
+â”œâ”€ desktop/                    # the C# half - the window
+â”‚  â”œâ”€ Alvoxa.Desktop.csproj
+â”‚  â”œâ”€ App.xaml(.cs)  MainWindow.xaml(.cs)
+â”‚  â”œâ”€ Views/                   # one file per page
+â”‚  â”œâ”€ Controls/  Dialogs/  Models/  Services/  Theme/
+â”‚  â””â”€ Assets/                  # the mark and the .ico
+â”œâ”€ docs/                       # documentation, screenshots and the logo
+â”œâ”€ logos/                      # source art for the mark
+â”œâ”€ tools/                       # build-dependency restore script (source only)
+â”œâ”€ Alvoxa.bat                  # double-click this - engine and window together
+â”œâ”€ build.bat                   # build just the window
+â”œâ”€ run.bat                     # forwards to Alvoxa.bat
+â”œâ”€ CHANGELOG.md                # what changed since the first version
+â”œâ”€ requirements.txt            # one line, on purpose
+â””â”€ accounts.json               # your tokens (git-ignored, never commit this)
 ```
+
+Two files beside this one are worth knowing about: [`CHANGELOG.md`](CHANGELOG.md)
+lists everything that changed since the first version, and
+[`docs/ENGINE.md`](docs/ENGINE.md) writes down the protocol the two halves
+speak.
 
 ## Notes and warnings
 
@@ -327,18 +346,12 @@ VoiceHive/
   and `accounts.json` is a plain local file you can delete at any time.
 - One session per token. If you're logged into the same account somewhere else,
   the older session gets dropped.
-- **`davey` and `pynacl` must both be importable.** `discord.py-self[voice]`
-  normally installs them, but on some Python 3.13 setups one of them is skipped.
-  If listening doesn't work, run the diagnostics in
-  [Troubleshooting](#troubleshooting) before opening an issue.
-- **Playback needs FFmpeg** for anything other than a 48 kHz / 16-bit / mono or
-  stereo WAV. The bundled `_WavFileSource` is a fallback, not a full decoder.
 - Read the [disclaimer](SECURITY.md#disclaimer-and-terms-of-use) before you
   point this at an account you'd be sad to lose.
 
 ## Contributing
 
-Bug reports, ideas and pull requests are all welcome — see
+Bug reports, ideas and pull requests are all welcome â€” see
 [CONTRIBUTING.md](CONTRIBUTING.md). If it's security-related,
 [SECURITY.md](SECURITY.md) explains how to report it privately.
 
