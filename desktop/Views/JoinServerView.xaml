@@ -1,0 +1,95 @@
+<UserControl x:Class="Alvoxa.JoinServerView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:Alvoxa">
+  <Grid Margin="28,24,28,24">
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="*" />
+    </Grid.RowDefinitions>
+
+    <StackPanel Grid.Row="0">
+      <TextBlock Text="Join Server" Style="{StaticResource TPage}" />
+      <TextBlock x:Name="Subtitle"
+                 Style="{StaticResource TBody}"
+                 Margin="0,7,0,0"
+                 Text="Paste an invite and choose who goes in. Every account joins on its own, one after another." />
+    </StackPanel>
+
+    <Grid Grid.Row="1" Margin="0,18,0,0">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="Auto" />
+      </Grid.ColumnDefinitions>
+      <TextBox x:Name="InviteBox"
+               Grid.Column="0"
+               MinHeight="36"
+               Tag="discord.gg/… — or the bare code, or a server id"
+               TextChanged="OnInviteChanged" />
+      <Button Grid.Column="1"
+              Content="Check"
+              Style="{StaticResource Btn}"
+              Margin="10,0,0,0"
+              MinHeight="36"
+              Padding="18,0"
+              Click="OnCheck" />
+    </Grid>
+
+    <!-- what the invite points at, once it has been read -->
+    <Border x:Name="PreviewCard"
+            Grid.Row="2"
+            Style="{StaticResource Card}"
+            Margin="0,14,0,0"
+            Visibility="Collapsed">
+      <StackPanel>
+        <StackPanel Orientation="Horizontal">
+          <Border Style="{StaticResource Dot}" Background="{DynamicResource Acc}" Margin="0,0,10,0" />
+          <TextBlock x:Name="PreviewName" Style="{StaticResource TSection}" VerticalAlignment="Center" />
+          <Border x:Name="PreviewChipWrap" Style="{StaticResource Pill}" Margin="10,0,0,0" Visibility="Collapsed">
+            <TextBlock x:Name="PreviewChip" Style="{StaticResource TCap}" FontWeight="SemiBold" />
+          </Border>
+        </StackPanel>
+        <TextBlock x:Name="PreviewMeta" Style="{StaticResource TCap}" Margin="18,6,0,0" />
+      </StackPanel>
+    </Border>
+
+    <Grid Grid.Row="3" Margin="0,18,0,0">
+      <Grid.RowDefinitions>
+        <RowDefinition Height="Auto" />
+        <RowDefinition Height="*" />
+        <RowDefinition Height="Auto" />
+        <RowDefinition Height="Auto" />
+      </Grid.RowDefinitions>
+      <TextBlock Grid.Row="0" Text="Go in as" Style="{StaticResource TSection}" Margin="0,0,0,12" />
+      <local:AccountPicker x:Name="Picker" Grid.Row="1" />
+      <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="0,16,0,0">
+        <Button Content="Join with the ticked accounts"
+                Style="{StaticResource BtnPrimary}"
+                Padding="18,0"
+                MinHeight="36"
+                Click="OnJoin" />
+        <Button Content="Tick every connected account"
+                Style="{StaticResource Btn}"
+                Margin="9,0,0,0"
+                MinHeight="36"
+                Click="OnTickConnected" />
+      </StackPanel>
+
+      <Border Grid.Row="3"
+              x:Name="ResultsCard"
+              Style="{StaticResource Card}"
+              Margin="0,14,0,0"
+              Visibility="Collapsed">
+        <DockPanel LastChildFill="True">
+          <TextBlock DockPanel.Dock="Top"
+                     Text="What happened"
+                     Style="{StaticResource TSection}"
+                     Margin="0,0,0,10" />
+          <StackPanel x:Name="Results" />
+        </DockPanel>
+      </Border>
+    </Grid>
+  </Grid>
+</UserControl>
