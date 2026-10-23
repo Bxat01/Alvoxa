@@ -1,0 +1,15 @@
+<Application x:Class="Alvoxa.App"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             StartupUri="MainWindow.xaml">
+  <Application.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <!-- Styles first, then the colours they look up.  The palette is the
+             entry the theme switch replaces, so it has to be its own file. -->
+        <ResourceDictionary Source="Theme/Controls.xaml" />
+        <ResourceDictionary Source="Theme/Palette.Dark.xaml" />
+      </ResourceDictionary.MergedDictionaries>
+    </ResourceDictionary>
+  </Application.Resources>
+</Application>
