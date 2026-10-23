@@ -1,0 +1,72 @@
+<UserControl x:Class="Alvoxa.ChannelPicker"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <!--
+    Pick a server and a voice channel. Typing in the box searches every
+    channel the accounts can see (server names count), otherwise the left
+    column lists servers and the right one shows that server's channels.
+  -->
+  <Grid>
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="*" />
+    </Grid.RowDefinitions>
+    <Grid.ColumnDefinitions>
+      <ColumnDefinition Width="0.85*" />
+      <ColumnDefinition Width="1.15*" />
+    </Grid.ColumnDefinitions>
+
+    <TextBox x:Name="Search"
+             Grid.Row="0" Grid.ColumnSpan="2"
+             MinHeight="32" Margin="0,0,0,12"
+             Tag="Search a server or a voice channel" />
+
+    <TextBlock Grid.Row="1" Grid.Column="0"
+               Text="SERVERS" Style="{StaticResource TCap}" FontWeight="SemiBold"
+               Margin="3,0,10,8" />
+    <TextBlock Grid.Row="1" Grid.Column="1"
+               Text="VOICE CHANNELS" Style="{StaticResource TCap}" FontWeight="SemiBold"
+               Margin="3,0,0,8" />
+
+    <Grid Grid.Row="2" Grid.Column="0" Margin="0,0,10,0">
+      <ListBox x:Name="Guilds" SelectionChanged="GuildPicked">
+        <ListBox.ItemTemplate>
+          <DataTemplate>
+            <StackPanel>
+              <TextBlock x:Name="GuildName" Text="{Binding Name}" Style="{StaticResource TRow}" />
+              <TextBlock Text="{Binding Sub}" Style="{StaticResource TCap}" Margin="0,2,0,0" TextWrapping="Wrap" />
+            </StackPanel>
+            <DataTemplate.Triggers>
+              <DataTrigger Binding="{Binding Weak}" Value="True">
+                <Setter TargetName="GuildName" Property="Foreground" Value="{DynamicResource Text3}" />
+              </DataTrigger>
+            </DataTemplate.Triggers>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+      <TextBlock x:Name="GuildEmpty"
+                 Text="No servers yet." Style="{StaticResource TBody}"
+                 HorizontalAlignment="Center" VerticalAlignment="Center"
+                 Margin="0,16" Visibility="Collapsed" />
+    </Grid>
+
+    <Grid Grid.Row="2" Grid.Column="1">
+      <ListBox x:Name="Channels" SelectionChanged="ChannelPicked">
+        <ListBox.ItemTemplate>
+          <DataTemplate>
+            <StackPanel>
+              <TextBlock Text="{Binding Name}" Style="{StaticResource TRow}" />
+              <TextBlock Text="{Binding Sub}" Style="{StaticResource TCap}" Margin="0,2,0,0" />
+            </StackPanel>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+      <TextBlock x:Name="ChannelHint"
+                 Text="Pick a server on the left."
+                 Style="{StaticResource TBody}"
+                 HorizontalAlignment="Center" VerticalAlignment="Center"
+                 Margin="0,16" />
+    </Grid>
+  </Grid>
+</UserControl>
