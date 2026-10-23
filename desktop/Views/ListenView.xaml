@@ -1,0 +1,179 @@
+<UserControl x:Class="Alvoxa.ListenView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:Alvoxa">
+  <Grid Margin="28,24,28,24">
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="*" />
+    </Grid.RowDefinitions>
+
+    <StackPanel Grid.Row="0">
+      <TextBlock Text="Live Listen" Style="{StaticResource TPage}" />
+      <TextBlock x:Name="Subtitle"
+                 Style="{StaticResource TBody}"
+                 Margin="0,7,0,0"
+                 Text="Hear what one account hears: audio comes out of this machine's speakers." />
+    </StackPanel>
+
+    <Grid Grid.Row="1" Margin="0,18,0,0">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="380" />
+        <ColumnDefinition Width="*" />
+      </Grid.ColumnDefinitions>
+
+      <!-- ==============================================================
+           Pick the account, then run it
+           ============================================================== -->
+      <StackPanel Grid.Column="0" Margin="0,0,14,0">
+        <Border Style="{StaticResource Card}">
+          <DockPanel LastChildFill="True">
+            <TextBlock DockPanel.Dock="Top"
+                       Text="Listening through"
+                       Style="{StaticResource TSection}"
+                       Margin="0,0,0,12" />
+            <local:AccountPicker x:Name="Picker"
+                                 SingleSelect="True"
+                                 Placeholder="search an account in voice" />
+          </DockPanel>
+        </Border>
+
+        <Border Style="{StaticResource Card}" Margin="0,14,0,0">
+          <StackPanel>
+            <Button x:Name="ToggleButton"
+                    Content="Start listening"
+                    Style="{StaticResource BtnPrimary}"
+                    MinHeight="38"
+                    Click="OnToggle" />
+
+            <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+              <Button Content="Test tone"
+                      Style="{StaticResource Btn}"
+                      Click="OnTone"
+                      ToolTip="A short beep, to prove the speakers work" />
+              <Button Content="Save 10s"
+                      Style="{StaticResource Btn}"
+                      Margin="8,0,0,0"
+                      Click="OnRecord" />
+            </StackPanel>
+
+            <TextBlock x:Name="VolumeLabel" Style="{StaticResource TCap}" FontWeight="SemiBold" Margin="0,16,0,0" Text="Volume" />
+            <Slider x:Name="VolumeSlider" Minimum="0" Maximum="200" Value="100" Margin="0,6,0,0" ValueChanged="OnGainMoved" />
+            <TextBlock x:Name="BoostLabel" Style="{StaticResource TCap}" FontWeight="SemiBold" Margin="0,10,0,0" Text="Boost" />
+            <Slider x:Name="BoostSlider" Minimum="100" Maximum="800" Value="100" Margin="0,6,0,0" ValueChanged="OnGainMoved" />
+
+            <!-- the level meter: eight blocks that light up with the sound -->
+            <StackPanel x:Name="MeterRow" Orientation="Horizontal" Margin="0,16,0,0" Height="14" />
+
+            <TextBlock x:Name="StatusText"
+                       Style="{StaticResource TBody}"
+                       Margin="0,14,0,0"
+                       TextWrapping="Wrap"
+                       Text="Not listening." />
+            <TextBlock x:Name="DetailText"
+                       Style="{StaticResource TCap}"
+                       Margin="0,6,0,0"
+                       TextWrapping="Wrap" />
+          </StackPanel>
+        </Border>
+      </StackPanel>
+
+      <!-- ==============================================================
+           Who is talking
+           ============================================================== -->
+      <Border Grid.Column="1" Style="{StaticResource Card}">
+        <DockPanel LastChildFill="True">
+          <TextBlock DockPanel.Dock="Top"
+                     Text="Who is in the channel"
+                     Style="{StaticResource TSection}"
+                     Margin="0,0,0,4" />
+          <TextBlock x:Name="MembersHint"
+                     DockPanel.Dock="Top"
+                     Style="{StaticResource TCap}"
+                     Margin="0,0,0,12"
+                     TextWrapping="Wrap"
+                     Text="A green ring marks whoever is talking. Mute silences one person in your own speakers only." />
+          <ScrollViewer VerticalScrollBarVisibility="Auto"
+                        HorizontalScrollBarVisibility="Disabled">
+            <ItemsControl x:Name="Members">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                  <WrapPanel />
+                </ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <!-- One person, drawn the way Discord draws them in a
+                       call: square picture, green ring while they talk,
+                       and a mute button under the name. -->
+                  <Border Width="108"
+                          Margin="0,0,10,10"
+                          Padding="8,10,8,8"
+                          CornerRadius="10"
+                          Background="{DynamicResource Bg2}"
+                          BorderBrush="{Binding Ring}"
+                          BorderThickness="2">
+                    <StackPanel HorizontalAlignment="Center">
+                      <Grid Width="62" Height="62" HorizontalAlignment="Center">
+                        <Border CornerRadius="31" Background="{Binding AvatarWash}" />
+                        <TextBlock Text="{Binding Initial}"
+                                   FontSize="22" FontWeight="SemiBold"
+                                   Foreground="{Binding AvatarInk}"
+                                   HorizontalAlignment="Center"
+                                   VerticalAlignment="Center" />
+                        <local:AvatarImage UserId="{Binding Id}"
+                                           Hash="{Binding Avatar}"
+                                           Width="62" Height="62" />
+                        <Border HorizontalAlignment="Right"
+                                VerticalAlignment="Bottom"
+                                Width="20" Height="20"
+                                CornerRadius="10"
+                                Background="{DynamicResource Bg1}"
+                                BorderBrush="{DynamicResource Bad}"
+                                BorderThickness="1.5"
+                                Visibility="{Binding MutedVisibility}"
+                                ToolTip="Hidden from your speakers">
+                          <TextBlock Text="&#xE74F;"
+                                     FontFamily="Segoe MDL2 Assets"
+                                     FontSize="10"
+                                     Foreground="{DynamicResource Bad}"
+                                     HorizontalAlignment="Center"
+                                     VerticalAlignment="Center" />
+                        </Border>
+                      </Grid>
+
+                      <TextBlock Text="{Binding Name}"
+                                 Style="{StaticResource TRow}"
+                                 TextAlignment="Center"
+                                 HorizontalAlignment="Center"
+                                 TextTrimming="CharacterEllipsis"
+                                 MaxWidth="92"
+                                 Margin="0,8,0,0" />
+                      <TextBlock Text="{Binding Note}"
+                                 Style="{StaticResource TCap}"
+                                 TextAlignment="Center"
+                                 HorizontalAlignment="Center"
+                                 TextTrimming="CharacterEllipsis"
+                                 MaxWidth="92" />
+
+                      <Button Content="{Binding MuteLabel}"
+                              Style="{StaticResource Chip}"
+                              Margin="0,7,0,0"
+                              Padding="9,3"
+                              MinHeight="26"
+                              FontSize="11"
+                              Tag="{Binding Id}"
+                              Visibility="{Binding MuteVisibility}"
+                              Click="OnMuteClicked"
+                              ToolTip="Only silences them in your own speakers" />
+                    </StackPanel>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </ScrollViewer>
+        </DockPanel>
+      </Border>
+    </Grid>
+  </Grid>
+</UserControl>
