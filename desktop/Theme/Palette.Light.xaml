@@ -1,0 +1,70 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+  <!-- ==================================================================
+       Day palette.
+
+       Same keys as Palette.Dark.xaml, lighter values.  The accent stays
+       the same blue so the app still looks like itself; the mark drawn
+       inside the window switches to the black fish, which is the one that
+       reads on white.
+       ================================================================== -->
+
+  <Color x:Key="C_Bg0">#F1F4F9</Color>
+  <Color x:Key="C_Bg1">#FFFFFF</Color>
+  <Color x:Key="C_Bg2">#ECF0F7</Color>
+  <Color x:Key="C_Bg3">#DEE4EF</Color>
+  <Color x:Key="C_Line">#E4E8F0</Color>
+  <Color x:Key="C_Line2">#C9D2E0</Color>
+  <Color x:Key="C_Text">#141822</Color>
+  <Color x:Key="C_Text2">#4B5466</Color>
+  <Color x:Key="C_Text3">#7A8497</Color>
+  <Color x:Key="C_Acc">#5B6BFF</Color>
+  <Color x:Key="C_Acc2">#3F4FE6</Color>
+  <Color x:Key="C_Ok">#14A06C</Color>
+  <Color x:Key="C_Warn">#B0760C</Color>
+  <Color x:Key="C_Bad">#CE3B3B</Color>
+  <Color x:Key="C_Gold">#A87D1F</Color>
+  <Color x:Key="C_White">#FFFFFF</Color>
+  <Color x:Key="C_OnAcc">#FFFFFF</Color>
+  <Color x:Key="C_DangerBg">#FDECEC</Color>
+  <Color x:Key="C_DangerLine">#F0C4C4</Color>
+  <Color x:Key="C_DangerText">#A82C2C</Color>
+  <Color x:Key="C_Thumb">#BFC8D8</Color>
+  <!-- Day wants the opposite of night: a dark wash instead of a light one,
+       so the same trigger in Controls.xaml reads on both. -->
+  <Color x:Key="C_Hover">#10000000</Color>
+  <Color x:Key="C_Press">#1E000000</Color>
+
+  <SolidColorBrush x:Key="Bg0" Color="{StaticResource C_Bg0}" />
+  <SolidColorBrush x:Key="Bg1" Color="{StaticResource C_Bg1}" />
+  <SolidColorBrush x:Key="Bg2" Color="{StaticResource C_Bg2}" />
+  <SolidColorBrush x:Key="Bg3" Color="{StaticResource C_Bg3}" />
+  <SolidColorBrush x:Key="Line" Color="{StaticResource C_Line}" />
+  <SolidColorBrush x:Key="Line2" Color="{StaticResource C_Line2}" />
+  <SolidColorBrush x:Key="Text" Color="{StaticResource C_Text}" />
+  <SolidColorBrush x:Key="Text2" Color="{StaticResource C_Text2}" />
+  <SolidColorBrush x:Key="Text3" Color="{StaticResource C_Text3}" />
+  <SolidColorBrush x:Key="Acc" Color="{StaticResource C_Acc}" />
+  <SolidColorBrush x:Key="Acc2" Color="{StaticResource C_Acc2}" />
+  <SolidColorBrush x:Key="Ok" Color="{StaticResource C_Ok}" />
+  <SolidColorBrush x:Key="Warn" Color="{StaticResource C_Warn}" />
+  <SolidColorBrush x:Key="Bad" Color="{StaticResource C_Bad}" />
+  <SolidColorBrush x:Key="Gold" Color="{StaticResource C_Gold}" />
+  <SolidColorBrush x:Key="OnAcc" Color="{StaticResource C_OnAcc}" />
+  <SolidColorBrush x:Key="DangerBg" Color="{StaticResource C_DangerBg}" />
+  <SolidColorBrush x:Key="DangerLine" Color="{StaticResource C_DangerLine}" />
+  <SolidColorBrush x:Key="DangerText" Color="{StaticResource C_DangerText}" />
+  <SolidColorBrush x:Key="ScrollThumb" Color="{StaticResource C_Thumb}" />
+  <SolidColorBrush x:Key="Hover" Color="{StaticResource C_Hover}" />
+  <SolidColorBrush x:Key="Press" Color="{StaticResource C_Press}" />
+
+  <!-- Plain white, for strokes and ticks.  C_White is a Color; Stroke and
+       friends need a Brush, and handing them a Color throws every time the
+       control is laid out. -->
+  <SolidColorBrush x:Key="White" Color="{StaticResource C_White}" />
+
+  <!-- On white, the black fish is the one you can actually see. -->
+  <BitmapImage x:Key="AppMark" UriSource="pack://application:,,,/Assets/mark-black.png" />
+
+</ResourceDictionary>
