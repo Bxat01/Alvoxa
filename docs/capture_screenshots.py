@@ -1,25 +1,11 @@
-"""Refresh the screenshots in docs/ by capturing the app's own windows.
+"""Refresh docs screenshots from the current Alvoxa WPF desktop application.
 
-Run ``screenshot.bat``, or this file directly:
+Build the app first, then run:
 
-    py -3.13 docs\\capture_screenshots.py
+    py -3.11 docs\\capture_screenshots.py
 
-It starts the UI with DISVBC_NO_AUTOSTART=1 so nothing gets signed in - that
-keeps it from knocking your running sessions offline - waits for the windows to
-finish drawing, then grabs the pixels and writes:
-
-    docs/Dashboard.png    main window, Dashboard tab
-    docs/Account.png      main window, Accounts tab
-    docs/Join Server.png  main window, Join Server tab
-    docs/Voice.png        main window, Voice tab
-    docs/Live Listen.png  Live Listen & Members window
-    docs/Routing.png      Routing window
-
-Note that these overwrite the files of the same name, so if you press the
-buttons in the captured window first you will get different pictures.
-
-Everything here is standard library: ctypes for the Win32 drawing calls and
-zlib to write the PNG. No Pillow, nothing to install.
+The app runs with an isolated, empty data directory and auto-login disabled.
+The screenshots therefore contain no personal accounts or server data.
 """
 from __future__ import annotations
 
@@ -27,6 +13,7 @@ import ctypes
 import ctypes.wintypes as wt
 import os
 import struct
+import subprocess
 import sys
 import tempfile
 import time
@@ -34,17 +21,7 @@ import zlib
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DOCS = os.path.join(ROOT, "docs")
-
-# Never sign in from here: it would kick whatever sessions are already open,
-# and the screenshots would be full of someone's real servers.
-os.environ["DISVBC_NO_AUTOSTART"] = "1"
-os.environ.setdefault("PYTHONIOENCODING", "utf-8")
-sys.path.insert(0, ROOT)
-
-try:
-    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-except Exception:
-    pass
+APP = os.path.join(ROOT, "desktop", "bin", "Release", "Alvoxa.exe")
 
 
 # ---------------------------------------------------------------------------
@@ -80,6 +57,30 @@ user32.GetWindowRect.argtypes = [HWND, ctypes.POINTER(wt.RECT)]
 user32.GetWindowRect.restype = wt.BOOL
 user32.PrintWindow.argtypes = [HWND, HANDLE, wt.UINT]
 user32.PrintWindow.restype = wt.BOOL
+user32.EnumWindows.argtypes = [
+    ctypes.WINFUNCTYPE(wt.BOOL, HWND, wt.LPARAM),
+    wt.LPARAM,
+]
+user32.EnumWindows.restype = wt.BOOL
+user32.GetWindowThreadProcessId.argtypes = [HWND, ctypes.POINTER(wt.DWORD)]
+user32.GetWindowThreadProcessId.restype = wt.DWORD
+user32.GetWindowTextLengthW.argtypes = [HWND]
+user32.GetWindowTextLengthW.restype = ctypes.c_int
+user32.GetWindowTextW.argtypes = [HWND, wt.LPWSTR, ctypes.c_int]
+user32.GetWindowTextW.restype = ctypes.c_int
+user32.IsWindowVisible.argtypes = [HWND]
+user32.IsWindowVisible.restype = wt.BOOL
+user32.SetForegroundWindow.argtypes = [HWND]
+user32.SetForegroundWindow.restype = wt.BOOL
+user32.ShowWindow.argtypes = [HWND, ctypes.c_int]
+user32.ShowWindow.restype = wt.BOOL
+user32.SetCursorPos.argtypes = [ctypes.c_int, ctypes.c_int]
+user32.SetCursorPos.restype = wt.BOOL
+user32.mouse_event.argtypes = [
+    wt.DWORD, wt.DWORD, wt.DWORD, wt.DWORD, ctypes.c_size_t,
+]
+user32.PostMessageW.argtypes = [HWND, wt.UINT, wt.WPARAM, wt.LPARAM]
+user32.PostMessageW.restype = wt.BOOL
 
 gdi32.CreateCompatibleDC.argtypes = [HANDLE]
 gdi32.CreateCompatibleDC.restype = HANDLE
@@ -101,6 +102,9 @@ gdi32.GetDIBits.restype = ctypes.c_int
 
 SRCCOPY = 0x00CC0020
 PW_RENDERFULLCONTENT = 0x00000002
+WM_CLOSE = 0x0010
+MOUSEEVENTF_LEFTDOWN = 0x0002
+MOUSEEVENTF_LEFTUP = 0x0004
 
 
 class BITMAPINFOHEADER(ctypes.Structure):
@@ -206,119 +210,103 @@ def write_png(path, w, h, rows):
         fh.write(chunk(b"IEND", b""))
 
 
-# ---------------------------------------------------------------------------
-# poking the app
-# ---------------------------------------------------------------------------
-def pump(win, seconds):
-    """Let Tk breathe for a bit so the window actually paints."""
-    end = time.monotonic() + seconds
-    while time.monotonic() < end:
-        try:
-            win.update()
-        except Exception:
-            return
-        time.sleep(0.02)
+def find_window(pid, timeout=30):
+    """Wait for the visible Alvoxa top-level window owned by this process."""
+    callback_type = ctypes.WINFUNCTYPE(wt.BOOL, HWND, wt.LPARAM)
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        matches = []
+
+        @callback_type
+        def visit(hwnd, _):
+            owner = wt.DWORD()
+            user32.GetWindowThreadProcessId(hwnd, ctypes.byref(owner))
+            if owner.value == pid and user32.IsWindowVisible(hwnd):
+                length = user32.GetWindowTextLengthW(hwnd)
+                title = ctypes.create_unicode_buffer(length + 1)
+                user32.GetWindowTextW(hwnd, title, length + 1)
+                if title.value == "Alvoxa":
+                    matches.append(hwnd)
+                    return False
+            return True
+
+        user32.EnumWindows(visit, 0)
+        if matches:
+            return matches[0]
+        time.sleep(0.2)
+    raise RuntimeError("Alvoxa did not open its main window within 30 seconds")
 
 
-def raise_window(win, settle=0.7):
-    try:
-        win.deiconify()
-    except Exception:
-        pass
-    try:
-        win.lift()
-    except Exception:
-        pass
-    try:
-        win.attributes("-topmost", True)
-    except Exception:
-        pass
-    pump(win, settle)
-    try:
-        win.attributes("-topmost", False)
-    except Exception:
-        pass
+def click_navigation(hwnd, index):
+    """Select a main navigation item using its position in the left rail."""
+    rect = wt.RECT()
+    if not user32.GetWindowRect(hwnd, ctypes.byref(rect)):
+        raise RuntimeError("GetWindowRect failed while selecting a page")
+
+    width = rect.right - rect.left
+    height = rect.bottom - rect.top
+    x = rect.left + int(width * 0.04)
+    y = rect.top + int(height * (0.24 + 0.0505 * index))
+    if not user32.SetCursorPos(x, y):
+        raise RuntimeError("Could not position the pointer over the navigation")
+    user32.mouse_event(MOUSEEVENTF_LEFTDOWN, 0, 0, 0, 0)
+    user32.mouse_event(MOUSEEVENTF_LEFTUP, 0, 0, 0, 0)
 
 
-def ignore_close(win):
-    """Swallow a WM_DELETE_WINDOW for the duration of the capture.
-
-    Windows occasionally posts a close request to a window that nobody is
-    touching, and App.on_close turns that into a full shut-down - which kills
-    the run half way through and leaves the last few screenshots missing.
-    """
-    try:
-        win.protocol("WM_DELETE_WINDOW", lambda: None)
-    except Exception:
-        pass
-
-
-def shoot(win, name):
-    raise_window(win)
-    w, h, rows = capture(win.winfo_id())
+def shoot(hwnd, name):
+    user32.ShowWindow(hwnd, 9)  # SW_RESTORE
+    user32.SetForegroundWindow(hwnd)
+    time.sleep(0.35)
+    w, h, rows = capture(hwnd)
+    if _blank(rows):
+        raise RuntimeError(f"Capture of {name} was empty")
     write_png(os.path.join(DOCS, name), w, h, rows)
     print(f"[shots] docs/{name}  {w}x{h}")
 
 
 def main():
-    import main as vh
-
+    if sys.platform != "win32":
+        raise RuntimeError("Application screenshots can only be captured on Windows")
+    if not os.path.isfile(APP):
+        raise FileNotFoundError(
+            "Build the current desktop app first by running build.bat"
+        )
     os.makedirs(DOCS, exist_ok=True)
 
-    # These shots end up in a public repository, so point the app at an empty
-    # account list instead of the real accounts.json. No account shows up in
-    # the window and nothing gets written back to the real file.
-    blank = os.path.join(tempfile.gettempdir(), "voicehive_shots_accounts.json")
+    data_dir = tempfile.mkdtemp(prefix="Alvoxa-Screenshots-")
+    env = os.environ.copy()
+    env["ALVOXA_NO_AUTOSTART"] = "1"
+    env["ALVOXA_DATA_DIR"] = data_dir
+    env["PYTHONIOENCODING"] = "utf-8"
+    app = subprocess.Popen([APP], cwd=ROOT, env=env)
     try:
-        with open(blank, "w", encoding="utf-8") as fh:
-            fh.write("[]")
-        vh.ACCOUNTS_FILE = blank
-    except Exception:
-        pass
+        hwnd = find_window(app.pid)
+        user32.ShowWindow(hwnd, 9)
+        user32.SetForegroundWindow(hwnd)
+        time.sleep(5)
 
-    app = vh.App()
-    ignore_close(app)
-    raise_window(app, 1.2)
+        for index, name in (
+            (0, "Dashboard.png"),
+            (1, "Account.png"),
+            (2, "Join Server.png"),
+            (5, "Voice.png"),
+            (6, "Live Listen.png"),
+            (7, "Routing.png"),
+        ):
+            click_navigation(hwnd, index)
+            time.sleep(0.8)
+            shoot(hwnd, name)
+    finally:
+        if app.poll() is None:
+            hwnd = find_window(app.pid, timeout=2)
+            user32.PostMessageW(hwnd, WM_CLOSE, 0, 0)
+            try:
+                app.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                app.terminate()
+                app.wait(timeout=5)
 
-    written = 0
-    for attr, name in (
-        ("tab_dash", "Dashboard.png"),
-        ("tab_accounts", "Account.png"),
-        ("tab_join", "Join Server.png"),
-        ("tab_voice", "Voice.png"),
-    ):
-        frame = getattr(app, attr, None)
-        if frame is None:
-            continue
-        try:
-            app.nb.select(frame)
-            pump(app, 0.6)
-            shoot(app, name)
-            written += 1
-        except Exception as exc:
-            print(f"[shots] skipped {name}: {exc}")
-        ignore_close(app)
-
-    for opener, attr, name in (
-        ("_open_monitor_window", "_monitor_win", "Live Listen.png"),
-        ("_open_routing_window", "_routing_win", "Routing.png"),
-    ):
-        try:
-            getattr(app, opener)()
-            pump(app, 1.4)
-            win = getattr(app, attr, None)
-            if win is not None:
-                ignore_close(win)
-                shoot(win, name)
-                written += 1
-        except Exception as exc:
-            print(f"[shots] skipped {name}: {exc}")
-
-    try:
-        app.destroy()
-    except Exception:
-        pass
-    print(f"[shots] {written} screenshot(s) written to docs/")
+    print("[shots] 6 current Alvoxa screenshots written to docs/")
     return 0
 
 
