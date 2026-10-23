@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="15.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <PropertyGroup>
+    <Configuration Condition=" '$(Configuration)' == '' ">Release</Configuration>
+    <Platform Condition=" '$(Platform)' == '' ">AnyCPU</Platform>
+    <ProjectGuid>{A13822DB-8F29-4EF5-91C6-D50EF2F3A301}</ProjectGuid>
+    <OutputType>WinExe</OutputType>
+    <RootNamespace>Alvoxa.Portable</RootNamespace>
+    <AssemblyName>Alvoxa-Portable</AssemblyName>
+    <TargetFrameworkVersion>v4.8</TargetFrameworkVersion>
+    <FrameworkPathOverride>C:\Windows\Microsoft.NET\Framework64\v4.0.30319</FrameworkPathOverride>
+    <PlatformTarget>x64</PlatformTarget>
+    <LangVersion>7.3</LangVersion>
+    <WarningLevel>4</WarningLevel>
+    <OutputPath>..\build\portable-build\</OutputPath>
+    <ApplicationIcon>..\..\desktop\Assets\alvoxa.ico</ApplicationIcon>
+    <StartupObject>Alvoxa.Portable.Program</StartupObject>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="System" />
+    <Reference Include="System.Core" />
+    <Reference Include="System.Xaml" />
+    <Reference Include="WindowsBase" />
+    <Reference Include="PresentationCore" />
+    <Reference Include="PresentationFramework" />
+    <Reference Include="System.IO.Compression" />
+    <Reference Include="System.IO.Compression.FileSystem" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="Program.cs" />
+    <Compile Include="AssemblyInfo.cs" />
+    <EmbeddedResource Include="..\build\payload.zip">
+      <LogicalName>Alvoxa.Portable.Payload.zip</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="..\..\desktop\Assets\mark-gold.png">
+      <LogicalName>Alvoxa.Portable.Mark.png</LogicalName>
+    </EmbeddedResource>
+  </ItemGroup>
+  <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
+</Project>
