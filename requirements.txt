@@ -1,4 +1,4 @@
-# VoiceHive runtime dependency.
+# Alvoxa runtime dependency.
 #
 # One package is enough: discord.py-self provides the client *and* the voice
 # extra, which pulls in the libopus bindings (discord.opus) plus "davey", the
