@@ -2,13 +2,13 @@
 
 ## Disclaimer and terms of use
 
-Please read this before you run VoiceHive. It's short.
+Please read this before you run Alvoxa. It's short.
 
-**Use it at your own risk.** This is beta software (v0.0.1-beta). It comes with no
+**Use it at your own risk.** This is beta software (v0.0.4). It comes with no
 warranty of any kind, and the author accepts no responsibility for anything that
 happens because you ran it.
 
-**It can get accounts banned.** VoiceHive drives Discord **user** accounts, which
+**It can get accounts banned.** Alvoxa drives Discord **user** accounts, which
 Discord's Terms of Service do not allow. What that means in practice:
 
 - Your account can be rate-limited, suspended, or permanently banned. That
@@ -37,20 +37,20 @@ any third party. Delete the file and the tokens are gone.
 **Not affiliated with Discord Inc.** Discord and the Discord logo are trademarks
 of Discord Inc. This project is unofficial and unrelated to them.
 
-By running VoiceHive, you accept all of the above.
+By running Alvoxa, you accept all of the above.
 
 ---
 
 ## Supported versions
 
-VoiceHive is a small project and only the latest commit on `main` is supported.
+Alvoxa is a small project and only the latest commit on `main` is supported.
 Fixes land there; there are no maintained release branches.
 
 ## Reporting a vulnerability
 
 Please don't open a public issue for a security problem.
 
-1. Go to the [Security tab](https://github.com/xavort/VoiceHive/security) of the
+1. Go to the [Security tab](https://github.com/Bxat01/Alvoxa/security) of the
    repository.
 2. Click **Report a vulnerability** and describe it there.
 
