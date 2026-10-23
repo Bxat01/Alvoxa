@@ -1,0 +1,94 @@
+<UserControl x:Class="Alvoxa.AccountsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:Alvoxa">
+  <!-- The whole page scrolls: opening a panel can make it taller than the
+       window, and BringIntoView then rides the panel up so it is on screen. -->
+  <ScrollViewer x:Name="Scroller"
+                VerticalScrollBarVisibility="Auto"
+                HorizontalScrollBarVisibility="Disabled">
+  <Grid Margin="28,24,28,24">
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="*" MinHeight="320" />
+    </Grid.RowDefinitions>
+
+    <StackPanel Grid.Row="0">
+      <TextBlock Text="Accounts" Style="{StaticResource TPage}" />
+      <TextBlock x:Name="Subtitle"
+                 Style="{StaticResource TBody}"
+                 Margin="0,7,0,0"
+                 Text="Stored in accounts.json next to the app." />
+    </StackPanel>
+
+    <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,18,0,0">
+      <Button Content="Add account" Style="{StaticResource BtnPrimary}" Click="OnAdd" />
+      <Button Content="Paste tokens…" Style="{StaticResource Btn}" Margin="8,0,0,0" Click="OnOpenImport" />
+      <Button Content="Export…" Style="{StaticResource Btn}" Margin="8,0,0,0" Click="OnExport" />
+      <Button Content="Connect all" Style="{StaticResource Btn}" Margin="8,0,0,0" Click="OnConnectAll" />
+      <Button Content="Disconnect all" Style="{StaticResource Btn}" Margin="8,0,0,0" Click="OnDisconnectAll" />
+    </StackPanel>
+
+    <!-- ==============================================================
+         Add / edit.  A panel rather than a dialog, so the list stays
+         visible and nothing steals focus unexpectedly.
+         ============================================================== -->
+    <Border x:Name="EditorPanel"
+            Grid.Row="2"
+            Style="{StaticResource Card}"
+            Margin="0,16,0,0"
+            Visibility="Collapsed">
+      <StackPanel>
+        <TextBlock x:Name="EditorTitle" Text="Add an account" Style="{StaticResource TSection}" />
+        <TextBlock Style="{StaticResource TCap}"
+                   Margin="0,7,0,0"
+                   Text="The token is the long string an account uses to sign in. It is written to accounts.json on this machine and nowhere else." />
+        <Grid Margin="0,14,0,0">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="230" />
+            <ColumnDefinition Width="*" />
+          </Grid.ColumnDefinitions>
+          <TextBox x:Name="EditorName" Grid.Column="0" Tag="Name (optional)" />
+          <TextBox x:Name="EditorToken" Grid.Column="1" Margin="10,0,0,0" Tag="Token" />
+        </Grid>
+        <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
+          <Button Content="Save" Style="{StaticResource BtnPrimary}" Click="OnSaveAccount" />
+          <Button Content="Cancel" Style="{StaticResource Btn}" Margin="8,0,0,0" Click="OnCloseEditor" />
+        </StackPanel>
+      </StackPanel>
+    </Border>
+
+    <!-- ==============================================================
+         Bulk paste
+         ============================================================== -->
+    <Border x:Name="ImportPanel"
+            Grid.Row="3"
+            Style="{StaticResource Card}"
+            Margin="0,16,0,0"
+            Visibility="Collapsed">
+      <StackPanel>
+        <TextBlock Text="Paste tokens" Style="{StaticResource TSection}" />
+        <TextBlock Style="{StaticResource TCap}"
+                   Margin="0,7,0,0"
+                   Text="One per line. Anything that looks like a token is picked out of the text, so a whole dump can go in at once." />
+        <TextBox x:Name="ImportBox"
+                 Style="{StaticResource BoxMulti}"
+                 Margin="0,14,0,0"
+                 Height="150"
+                 AcceptsReturn="True"
+                 VerticalScrollBarVisibility="Auto"
+                 Tag="token after token, one per line" />
+        <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
+          <Button Content="Import" Style="{StaticResource BtnPrimary}" Click="OnImport" />
+          <Button Content="Cancel" Style="{StaticResource Btn}" Margin="8,0,0,0" Click="OnCloseImport" />
+        </StackPanel>
+      </StackPanel>
+    </Border>
+
+    <local:AccountPicker x:Name="Picker" Grid.Row="4" Margin="0,20,0,0" ShowActions="True" />
+  </Grid>
+  </ScrollViewer>
+</UserControl>
