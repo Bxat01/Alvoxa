@@ -1,0 +1,72 @@
+<UserControl x:Class="Alvoxa.EmojiPicker"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:Alvoxa">
+  <!--
+    One emoji button, one popup.  The usual set is built in; a server's own
+    custom emoji are added on top as soon as the popup opens, and every one of
+    them is drawn as a real, coloured picture.
+  -->
+  <Grid>
+    <Button x:Name="OpenButton"
+            Content="&#x1F642;"
+            FontFamily="Segoe UI Emoji, Segoe UI"
+            FontSize="16"
+            Style="{StaticResource Btn}"
+            MinHeight="32" MinWidth="46"
+            Click="OnOpen"
+            ToolTip="Insert an emoji - the server's own custom ones included" />
+
+    <Popup x:Name="Popup"
+           StaysOpen="False"
+           AllowsTransparency="True"
+           PlacementTarget="{Binding ElementName=OpenButton}"
+           Placement="Top">
+      <Border Background="{DynamicResource Bg1}"
+              BorderBrush="{DynamicResource Line2}"
+              BorderThickness="1"
+              CornerRadius="12"
+              Padding="12"
+              Width="342"
+              MaxHeight="380"
+              Margin="0,0,0,6">
+        <DockPanel LastChildFill="True">
+          <TextBlock DockPanel.Dock="Top"
+                     Text="Emoji"
+                     Style="{StaticResource TSection}"
+                     Margin="0,0,0,8" />
+
+          <TextBlock x:Name="Hint"
+                     DockPanel.Dock="Bottom"
+                     Style="{StaticResource TCap}"
+                     Margin="0,8,0,0"
+                     TextWrapping="Wrap"
+                     Text="" />
+
+          <ScrollViewer VerticalScrollBarVisibility="Auto"
+                        HorizontalScrollBarVisibility="Disabled">
+            <ItemsControl x:Name="List">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                  <WrapPanel />
+                </ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <Button Style="{StaticResource BtnFlat}"
+                          MinWidth="34" MinHeight="32"
+                          Padding="3,1" Margin="2"
+                          Tag="{Binding Insert}"
+                          ToolTip="{Binding Name}"
+                          Click="OnPick">
+                    <local:EmojiText Body="{Binding Display}" FontSize="17" />
+                  </Button>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </ScrollViewer>
+        </DockPanel>
+      </Border>
+    </Popup>
+  </Grid>
+</UserControl>
