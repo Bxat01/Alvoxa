@@ -1,0 +1,360 @@
+<UserControl x:Class="Alvoxa.ReactionsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:Alvoxa">
+  <Grid Margin="28,24,28,24">
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="*" />
+    </Grid.RowDefinitions>
+
+    <StackPanel Grid.Row="0">
+      <TextBlock Text="Reactions" Style="{StaticResource TPage}" />
+      <TextBlock x:Name="Subtitle"
+                 Style="{StaticResource TBody}"
+                 Margin="0,7,0,0"
+                 TextWrapping="Wrap"
+                 Text="Pick the accounts, walk to the message the way you would in Discord, then reuse a reaction that is already on it - custom ones included." />
+    </StackPanel>
+
+    <Grid Grid.Row="1" Margin="0,18,0,0">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="280" />
+        <ColumnDefinition Width="*" />
+      </Grid.ColumnDefinitions>
+
+      <!-- ==============================================================
+           Who reacts
+           ============================================================== -->
+      <Border Grid.Column="0" Style="{StaticResource Card}" Margin="0,0,12,0">
+        <DockPanel LastChildFill="True">
+          <TextBlock DockPanel.Dock="Top"
+                     Text="1. Accounts"
+                     Style="{StaticResource TSection}"
+                     Margin="0,0,0,12" />
+          <TextBlock DockPanel.Dock="Bottom"
+                     x:Name="AccountHint"
+                     Style="{StaticResource TCap}"
+                     Margin="0,10,0,0"
+                     TextWrapping="Wrap"
+                     Text="Tick the accounts that should react." />
+          <local:AccountPicker x:Name="Picker" Placeholder="search accounts" />
+        </DockPanel>
+      </Border>
+
+      <!-- ==============================================================
+           Where, and with what
+           ============================================================== -->
+      <Border Grid.Column="1" Style="{StaticResource Card}">
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+          <StackPanel>
+            <TextBlock Text="2. The channel" Style="{StaticResource TSection}" />
+            <TextBlock Style="{StaticResource TCap}" Margin="0,4,0,10" TextWrapping="Wrap"
+                       Text="Pick the server, then the channel - exactly like Mini Discord. The messages come in with whatever reactions are already on them." />
+
+            <Grid Height="212">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="*" />
+              </Grid.ColumnDefinitions>
+
+              <DockPanel Grid.Column="0" Margin="0,0,7,0">
+                <TextBox x:Name="ServerSearch"
+                         DockPanel.Dock="Top"
+                         MinHeight="30"
+                         Margin="0,0,0,8"
+                         Tag="Search a server" />
+                <ScrollViewer VerticalScrollBarVisibility="Auto"
+                              HorizontalScrollBarVisibility="Disabled">
+                  <ItemsControl x:Name="ServerList">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate>
+                        <Border x:Name="Row"
+                                CornerRadius="8"
+                                Padding="9,7"
+                                Margin="0,0,0,4"
+                                Background="Transparent"
+                                Cursor="Hand"
+                                Visibility="{Binding Visible}"
+                                ToolTip="{Binding Sub}"
+                                MouseLeftButtonUp="OnPickServer">
+                          <StackPanel>
+                            <TextBlock x:Name="Title"
+                                       Text="{Binding Name}"
+                                       FontSize="12.5"
+                                       TextTrimming="CharacterEllipsis"
+                                       Foreground="{DynamicResource Text2}" />
+                            <TextBlock Text="{Binding Sub}"
+                                       Style="{StaticResource TCap}"
+                                       FontSize="10.5"
+                                       TextTrimming="CharacterEllipsis" />
+                          </StackPanel>
+                        </Border>
+                        <DataTemplate.Triggers>
+                          <DataTrigger Binding="{Binding Selected}" Value="True">
+                            <Setter TargetName="Row" Property="Background"
+                                    Value="{DynamicResource Bg3}" />
+                            <Setter TargetName="Title" Property="Foreground"
+                                    Value="{DynamicResource Text}" />
+                            <Setter TargetName="Title" Property="FontWeight" Value="SemiBold" />
+                          </DataTrigger>
+                        </DataTemplate.Triggers>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </ScrollViewer>
+              </DockPanel>
+
+              <DockPanel Grid.Column="1" Margin="7,0,0,0">
+                <TextBox x:Name="ChannelSearch"
+                         DockPanel.Dock="Top"
+                         MinHeight="30"
+                         Margin="0,0,0,8"
+                         Tag="Search a channel" />
+                <ScrollViewer VerticalScrollBarVisibility="Auto"
+                              HorizontalScrollBarVisibility="Disabled">
+                  <ItemsControl x:Name="ChannelList">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate>
+                        <Border x:Name="Row"
+                                CornerRadius="8"
+                                Padding="9,7"
+                                Margin="0,0,0,4"
+                                Background="Transparent"
+                                Cursor="Hand"
+                                Visibility="{Binding Visible}"
+                                MouseLeftButtonUp="OnPickChannel">
+                          <Grid>
+                            <Grid.ColumnDefinitions>
+                              <ColumnDefinition Width="Auto" />
+                              <ColumnDefinition Width="*" />
+                              <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0"
+                                       Text="{Binding Icon}"
+                                       FontFamily="Segoe UI Emoji, Segoe UI"
+                                       FontSize="11.5"
+                                       Margin="0,0,7,0"
+                                       VerticalAlignment="Center"
+                                       Foreground="{DynamicResource Text3}" />
+                            <TextBlock x:Name="Title"
+                                       Grid.Column="1"
+                                       Text="{Binding Name}"
+                                       FontSize="12.5"
+                                       TextTrimming="CharacterEllipsis"
+                                       Foreground="{DynamicResource Text2}" />
+                            <TextBlock Grid.Column="2"
+                                       Text="&#x1F512;"
+                                       FontFamily="Segoe UI Emoji, Segoe UI"
+                                       FontSize="10"
+                                       Margin="6,0,0,0"
+                                       VerticalAlignment="Center"
+                                       Visibility="{Binding LockVisible}"
+                                       ToolTip="Private or not visible to this account" />
+                          </Grid>
+                        </Border>
+                        <DataTemplate.Triggers>
+                          <DataTrigger Binding="{Binding Selected}" Value="True">
+                            <Setter TargetName="Row" Property="Background"
+                                    Value="{DynamicResource Bg3}" />
+                            <Setter TargetName="Title" Property="Foreground"
+                                    Value="{DynamicResource Text}" />
+                            <Setter TargetName="Title" Property="FontWeight" Value="SemiBold" />
+                          </DataTrigger>
+                        </DataTemplate.Triggers>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </ScrollViewer>
+              </DockPanel>
+            </Grid>
+
+            <!-- ==========================================================
+                 3. The messages, as they really are
+                 ========================================================== -->
+            <TextBlock Text="3. The message" Style="{StaticResource TSection}" Margin="0,22,0,0" />
+            <TextBlock x:Name="MessagesHint"
+                       Style="{StaticResource TCap}"
+                       Margin="0,4,0,0"
+                       TextWrapping="Wrap"
+                       Text="Pick a channel above and the last messages appear here." />
+
+            <Border Background="{DynamicResource Bg2}"
+                    BorderBrush="{DynamicResource Line}"
+                    BorderThickness="1"
+                    CornerRadius="10"
+                    Margin="0,10,0,0">
+              <ScrollViewer MaxHeight="300"
+                            VerticalScrollBarVisibility="Auto"
+                            HorizontalScrollBarVisibility="Disabled">
+                <ItemsControl x:Name="Messages" Margin="8,8,8,8">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                      <Border x:Name="Row"
+                              CornerRadius="9"
+                              Padding="10,8"
+                              Margin="0,0,0,5"
+                              Background="Transparent"
+                              BorderThickness="3,0,0,0"
+                              BorderBrush="Transparent"
+                              Cursor="Hand"
+                              MouseLeftButtonUp="OnPickMessage">
+                        <Grid>
+                          <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                          </Grid.ColumnDefinitions>
+
+                          <Grid Grid.Column="0" Width="32" Height="32" VerticalAlignment="Top">
+                            <Border CornerRadius="16" Background="{Binding Avatar}">
+                              <TextBlock Text="{Binding Initial}"
+                                         FontSize="11" FontWeight="SemiBold"
+                                         Foreground="{Binding Ink}"
+                                         HorizontalAlignment="Center"
+                                         VerticalAlignment="Center" />
+                            </Border>
+                            <local:AvatarImage UserId="{Binding AuthorId}"
+                                               Hash="{Binding AuthorAvatar}"
+                                               Width="32" Height="32" />
+                          </Grid>
+
+                          <StackPanel Grid.Column="1" Margin="10,0,0,0">
+                            <StackPanel Orientation="Horizontal">
+                              <TextBlock Text="{Binding Author}"
+                                         Style="{StaticResource TRow}"
+                                         FontWeight="SemiBold"
+                                         Foreground="{DynamicResource Text}" />
+                              <TextBlock Text="{Binding Clock}"
+                                         Style="{StaticResource TCap}"
+                                         FontSize="10.5"
+                                         Margin="8,3,0,0"
+                                         VerticalAlignment="Center" />
+                            </StackPanel>
+
+                            <local:EmojiText Body="{Binding Body}"
+                                             Style="{StaticResource TBody}"
+                                             Foreground="{DynamicResource Text2}"
+                                             Margin="0,3,0,0"
+                                             TextWrapping="Wrap" />
+
+                            <!-- What is already on it: one click puts that
+                                 same reaction on, custom ones included. -->
+                            <ItemsControl ItemsSource="{Binding Reactions}"
+                                          Margin="0,6,0,0"
+                                          Visibility="{Binding HasReactions}">
+                              <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                  <WrapPanel />
+                                </ItemsPanelTemplate>
+                              </ItemsControl.ItemsPanel>
+                              <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                  <Button Style="{StaticResource Chip}"
+                                          Background="{DynamicResource Bg3}"
+                                          Margin="0,0,6,6"
+                                          Padding="9,4" MinHeight="30"
+                                          Tag="{Binding Markup}"
+                                          Click="OnUseReaction"
+                                          ToolTip="Use this exact reaction">
+                                    <StackPanel Orientation="Horizontal">
+                                      <local:EmojiText Body="{Binding Markup}"
+                                                       ToolTip="{Binding Emoji}"
+                                                       FontSize="16" />
+                                      <TextBlock Text="{Binding Count}"
+                                                 Style="{StaticResource TCap}"
+                                                 FontWeight="SemiBold"
+                                                 Margin="5,1,0,0"
+                                                 VerticalAlignment="Center" />
+                                    </StackPanel>
+                                  </Button>
+                                </DataTemplate>
+                              </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                          </StackPanel>
+                        </Grid>
+                      </Border>
+                      <DataTemplate.Triggers>
+                        <DataTrigger Binding="{Binding Selected}" Value="True">
+                          <Setter TargetName="Row" Property="Background"
+                                  Value="{DynamicResource Bg3}" />
+                          <Setter TargetName="Row" Property="BorderBrush"
+                                  Value="{DynamicResource Acc}" />
+                        </DataTrigger>
+                      </DataTemplate.Triggers>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </ScrollViewer>
+            </Border>
+
+            <!-- ==========================================================
+                 4. With what, then go
+                 ========================================================== -->
+            <TextBlock Text="4. The reaction" Style="{StaticResource TSection}" Margin="0,22,0,0" />
+            <TextBlock Style="{StaticResource TCap}" Margin="0,4,0,10" TextWrapping="Wrap"
+                       Text="Click one of the pills above to reuse it, or choose any emoji - the server's custom ones are in the picker too." />
+
+            <Grid>
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+              </Grid.ColumnDefinitions>
+              <TextBox x:Name="EmojiBox"
+                       Grid.Column="0"
+                       MinHeight="34"
+                       MaxLength="64"
+                       FontFamily="Segoe UI Emoji, Segoe UI"
+                       Tag="&#x1F44D;" />
+              <local:EmojiPicker x:Name="Emojis"
+                                 Grid.Column="1"
+                                 Margin="8,0,0,0"
+                                 VerticalAlignment="Center" />
+            </Grid>
+
+            <TextBlock x:Name="WhereHint"
+                       Style="{StaticResource TCap}"
+                       Margin="0,10,0,0"
+                       TextWrapping="Wrap"
+                       Text="Nothing picked yet." />
+
+            <StackPanel Orientation="Horizontal" Margin="0,16,0,0">
+              <Button Content="React"
+                      Style="{StaticResource BtnPrimary}"
+                      MinHeight="38" MinWidth="120"
+                      Click="OnReact" />
+              <TextBlock x:Name="SummaryText"
+                         Style="{StaticResource TCap}"
+                         Margin="14,0,0,0"
+                         VerticalAlignment="Center"
+                         TextWrapping="Wrap"
+                         MaxWidth="420" />
+            </StackPanel>
+
+            <!-- A link still works for a message that is not in the list -->
+            <Expander Header="or paste a message link" Margin="0,18,0,0">
+              <StackPanel Margin="0,10,0,0">
+                <TextBox x:Name="MessageInput"
+                         MinHeight="32"
+                         Tag="https://discord.com/channels/…/…/…" />
+                <Grid Margin="0,10,0,0">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="*" />
+                  </Grid.ColumnDefinitions>
+                  <StackPanel Grid.Column="0" Margin="0,0,6,0">
+                    <TextBlock Text="Channel id" Style="{StaticResource TCap}" Margin="0,0,0,4" />
+                    <TextBox x:Name="ChannelBox" MinHeight="30" Tag="filled from the link" />
+                  </StackPanel>
+                  <StackPanel Grid.Column="1" Margin="6,0,0,0">
+                    <TextBlock Text="Server id" Style="{StaticResource TCap}" Margin="0,0,0,4" />
+                    <TextBox x:Name="GuildBox" MinHeight="30" Tag="optional" />
+                  </StackPanel>
+                </Grid>
+              </StackPanel>
+            </Expander>
+          </StackPanel>
+        </ScrollViewer>
+      </Border>
+    </Grid>
+  </Grid>
+</UserControl>
