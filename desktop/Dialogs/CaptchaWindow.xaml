@@ -1,0 +1,98 @@
+<Window x:Class="Alvoxa.CaptchaWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:wv2="clr-namespace:Microsoft.Web.WebView2.Wpf;assembly=Microsoft.Web.WebView2.Wpf"
+        Title="Verification"
+        Icon="/Assets/alvoxa.ico"
+        Width="560" Height="640"
+        MinWidth="460" MinHeight="520"
+        WindowStyle="None"
+        ResizeMode="CanResize"
+        Background="{DynamicResource Bg0}"
+        FontFamily="Segoe UI"
+        WindowStartupLocation="CenterOwner"
+        ShowInTaskbar="False">
+  <WindowChrome.WindowChrome>
+    <WindowChrome CaptionHeight="0"
+                  ResizeBorderThickness="6"
+                  GlassFrameThickness="0"
+                  CornerRadius="0"
+                  UseAeroCaptionButtons="False" />
+  </WindowChrome.WindowChrome>
+
+  <Border BorderBrush="{DynamicResource Line2}" BorderThickness="1">
+    <Grid>
+      <Grid.RowDefinitions>
+        <RowDefinition Height="48" />
+        <RowDefinition Height="Auto" />
+        <RowDefinition Height="*" />
+        <RowDefinition Height="62" />
+      </Grid.RowDefinitions>
+
+      <!-- title -->
+      <Grid Grid.Row="0" Background="{DynamicResource Bg0}" MouseLeftButtonDown="OnTitleBar">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+        <StackPanel Grid.Column="0" Orientation="Horizontal"
+                    Margin="18,0,0,0" VerticalAlignment="Center">
+          <Image Source="{DynamicResource AppMark}" Width="20" Height="20"
+                 VerticalAlignment="Center"
+                 RenderOptions.BitmapScalingMode="HighQuality" />
+          <TextBlock Text="Verification" Foreground="{DynamicResource Text}"
+                     FontSize="13" FontWeight="SemiBold"
+                     Margin="10,0,0,0" VerticalAlignment="Center" />
+        </StackPanel>
+        <Button Grid.Column="1" Content="&#xE8BB;"
+                Style="{StaticResource BtnClose}" Click="OnCancel" />
+      </Grid>
+
+      <!-- who and why -->
+      <Border Grid.Row="1" Background="{DynamicResource Bg1}"
+              BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,1"
+              Padding="18,14">
+        <StackPanel>
+          <TextBlock x:Name="WhoText" Style="{StaticResource TRow}" FontWeight="SemiBold" />
+          <TextBlock Style="{StaticResource TCap}" Margin="0,4,0,0" TextWrapping="Wrap"
+                     Text="Discord asked for a human check. Complete the challenge here; the app will show whether Discord accepts your response." />
+        </StackPanel>
+      </Border>
+
+      <!-- the browser -->
+      <Grid Grid.Row="2" Background="{DynamicResource Bg1}">
+        <wv2:WebView2 x:Name="Browser" Visibility="Collapsed" />
+
+        <StackPanel x:Name="Fallback" VerticalAlignment="Center"
+                    HorizontalAlignment="Center" MaxWidth="420" Margin="28">
+          <TextBlock x:Name="FallbackTitle" Style="{StaticResource TSection}"
+                     HorizontalAlignment="Center" Text="Preparing the browser…" />
+          <TextBlock x:Name="FallbackText" Style="{StaticResource TCap}"
+                     Margin="0,8,0,0" TextAlignment="Center" TextWrapping="Wrap"
+                     Text="The embedded browser is starting up." />
+        </StackPanel>
+      </Grid>
+
+      <!-- footer -->
+      <Border Grid.Row="3" Background="{DynamicResource Bg0}"
+              BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0">
+        <Grid Margin="18,0">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" />
+          </Grid.ColumnDefinitions>
+          <TextBlock x:Name="StateText" Grid.Column="0"
+                     Style="{StaticResource TCap}"
+                     VerticalAlignment="Center"
+                     Text="waiting for the challenge…" />
+          <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+            <Button Content="Reload" Style="{StaticResource Btn}" Padding="16,0"
+                    MinHeight="34" Click="OnReload" />
+            <Button Content="Cancel" Style="{StaticResource BtnDanger}" Padding="16,0"
+                    MinHeight="34" Margin="8,0,0,0" Click="OnCancel" />
+          </StackPanel>
+        </Grid>
+      </Border>
+    </Grid>
+  </Border>
+</Window>
