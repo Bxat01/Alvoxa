@@ -1,0 +1,567 @@
+<UserControl x:Class="Alvoxa.VoiceView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:Alvoxa">
+  <Grid Margin="28,24,28,24">
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="*" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+    </Grid.RowDefinitions>
+
+    <StackPanel Grid.Row="0">
+      <TextBlock Text="Voice" Style="{StaticResource TPage}" />
+      <TextBlock x:Name="Subtitle"
+                 Style="{StaticResource TBody}"
+                 Margin="0,7,0,0"
+                 TextWrapping="Wrap"
+                 Text="Pick a server, pick a channel, look at who is already inside, then choose the accounts to send." />
+    </StackPanel>
+
+    <Grid Grid.Row="1" Margin="0,18,0,0">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="220" />
+        <ColumnDefinition Width="300" />
+        <ColumnDefinition Width="*" />
+      </Grid.ColumnDefinitions>
+
+      <!-- ============================================================
+           Which server
+           ============================================================ -->
+      <Border Grid.Column="0" Style="{StaticResource Card}" Margin="0,0,12,0">
+        <Grid>
+          <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+          </Grid.RowDefinitions>
+
+          <TextBlock Grid.Row="0"
+                     Text="Server"
+                     Style="{StaticResource TSection}"
+                     Margin="0,0,0,10" />
+
+          <TextBox x:Name="ServerSearch"
+                   Grid.Row="1"
+                   MinHeight="32" MinWidth="120"
+                   Margin="0,0,0,10"
+                   Tag="Search a server" />
+
+          <ScrollViewer Grid.Row="2"
+                        VerticalScrollBarVisibility="Auto"
+                        HorizontalScrollBarVisibility="Disabled">
+            <ItemsControl x:Name="ServerList">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <Border x:Name="Row"
+                          CornerRadius="8"
+                          Padding="10,8"
+                          Margin="0,0,0,4"
+                          Background="Transparent"
+                          Cursor="Hand"
+                          Visibility="{Binding Visible}"
+                          ToolTip="{Binding Sub}"
+                          MouseLeftButtonUp="OnPickServer">
+                    <Grid>
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                      </Grid.ColumnDefinitions>
+                      <Border Grid.Column="0"
+                              Width="30" Height="30"
+                              CornerRadius="10"
+                              Background="{Binding Avatar}"
+                              Margin="0,0,9,0">
+                        <Grid>
+                          <TextBlock Text="{Binding Initial}"
+                                     FontSize="11" FontWeight="SemiBold"
+                                     Foreground="{Binding InitialInk}"
+                                     HorizontalAlignment="Center"
+                                     VerticalAlignment="Center" />
+                          <local:AvatarImage UserId="{Binding Id}"
+                                             Hash="{Binding Icon}"
+                                             Guild="True"
+                                             Round="False" />
+                        </Grid>
+                      </Border>
+                      <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                        <TextBlock x:Name="Title"
+                                   Text="{Binding Name}"
+                                   FontSize="12.5"
+                                   TextTrimming="CharacterEllipsis"
+                                   Foreground="{DynamicResource Text2}" />
+                        <TextBlock Text="{Binding Sub}"
+                                   Style="{StaticResource TCap}"
+                                   FontSize="10.5"
+                                   TextTrimming="CharacterEllipsis" />
+                      </StackPanel>
+                    </Grid>
+                  </Border>
+                  <DataTemplate.Triggers>
+                    <DataTrigger Binding="{Binding Selected}" Value="True">
+                      <Setter TargetName="Row" Property="Background"
+                              Value="{DynamicResource Bg3}" />
+                      <Setter TargetName="Title" Property="Foreground"
+                              Value="{DynamicResource Text}" />
+                      <Setter TargetName="Title" Property="FontWeight" Value="SemiBold" />
+                    </DataTrigger>
+                  </DataTemplate.Triggers>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </ScrollViewer>
+        </Grid>
+      </Border>
+
+      <!-- ============================================================
+           Which voice channel
+           ============================================================ -->
+      <Border Grid.Column="1" Style="{StaticResource Card}" Margin="0,0,12,0">
+        <Grid>
+          <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+          </Grid.RowDefinitions>
+
+          <TextBlock Grid.Row="0"
+                     Text="Voice channel"
+                     Style="{StaticResource TSection}"
+                     Margin="0,0,0,10" />
+
+          <TextBox x:Name="ChannelSearch"
+                   Grid.Row="1"
+                   MinHeight="32"
+                   Margin="0,0,0,10"
+                   Tag="Search a voice channel" />
+
+          <ScrollViewer Grid.Row="2"
+                        VerticalScrollBarVisibility="Auto"
+                        HorizontalScrollBarVisibility="Disabled">
+            <ItemsControl x:Name="ChannelList">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <Border x:Name="Row"
+                          CornerRadius="8"
+                          Padding="10,8"
+                          Margin="0,0,0,4"
+                          Background="Transparent"
+                          Cursor="Hand"
+                          Visibility="{Binding Visible}"
+                          MouseLeftButtonUp="OnPickChannel">
+                    <StackPanel>
+                      <Grid>
+                        <Grid.ColumnDefinitions>
+                          <ColumnDefinition Width="*" />
+                          <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                          <TextBlock x:Name="Title"
+                                     Text="{Binding Name}"
+                                     FontSize="12.5"
+                                     TextTrimming="CharacterEllipsis"
+                                     Foreground="{DynamicResource Text2}" />
+                          <TextBlock Text="{Binding Preview}"
+                                     Style="{StaticResource TCap}"
+                                     FontSize="10.5"
+                                     TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                        <TextBlock Grid.Column="1"
+                                   Text="{Binding Members}"
+                                   Style="{StaticResource TCap}"
+                                   Margin="8,0,0,0"
+                                   VerticalAlignment="Center" />
+                      </Grid>
+
+                      <!-- Who is sitting in it: small avatars, just like
+                           Discord draws them under the channel. -->
+                      <ItemsControl ItemsSource="{Binding People}"
+                                    Visibility="{Binding PeopleVisible}"
+                                    Margin="0,6,0,0">
+                        <ItemsControl.ItemsPanel>
+                          <ItemsPanelTemplate>
+                            <WrapPanel />
+                          </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate>
+                            <Grid Width="20" Height="20"
+                                  Margin="0,0,4,4"
+                                  Cursor="Hand"
+                                  ToolTip="{Binding Name}"
+                                  MouseLeftButtonUp="OnMemberAvatar">
+                              <Border CornerRadius="10" Background="{Binding Avatar}">
+                                <TextBlock Text="{Binding Initial}"
+                                           FontSize="8" FontWeight="SemiBold"
+                                           Foreground="{Binding Ink}"
+                                           HorizontalAlignment="Center"
+                                           VerticalAlignment="Center" />
+                              </Border>
+                              <local:AvatarImage UserId="{Binding Id}"
+                                                 Hash="{Binding AvatarHash}"
+                                                 Width="20" Height="20" />
+                            </Grid>
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                    </StackPanel>
+                  </Border>
+                  <DataTemplate.Triggers>
+                    <DataTrigger Binding="{Binding Selected}" Value="True">
+                      <Setter TargetName="Row" Property="Background"
+                              Value="{DynamicResource Bg3}" />
+                      <Setter TargetName="Title" Property="Foreground"
+                              Value="{DynamicResource Text}" />
+                      <Setter TargetName="Title" Property="FontWeight" Value="SemiBold" />
+                    </DataTrigger>
+                  </DataTemplate.Triggers>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </ScrollViewer>
+
+          <!-- Bulk actions: everyone at once, into the picked channel. -->
+          <StackPanel Grid.Row="3" Margin="0,12,0,0">
+            <WrapPanel>
+              <Button x:Name="JoinAllButton"
+                      Content="Send all here"
+                      Style="{StaticResource BtnPrimary}"
+                      MinHeight="30" Padding="10,0"
+                      Margin="0,0,6,6"
+                      Click="OnJoinAll"
+                      ToolTip="Every account that is in the picked server joins the picked channel" />
+              <Button Content="Move playing here"
+                      Style="{StaticResource Btn}"
+                      MinHeight="30" Padding="10,0"
+                      Margin="0,0,6,6"
+                      Click="OnMovePlaying"
+                      ToolTip="Pick up every account that is playing and put it in the picked channel" />
+              <Button Content="All leave"
+                      Style="{StaticResource Btn}"
+                      MinHeight="30" Padding="10,0"
+                      Margin="0,0,6,6"
+                      Click="OnLeaveAll"
+                      ToolTip="Every account currently in a voice channel leaves it" />
+              <Button x:Name="MuteAllButton"
+                      Content="Mute all"
+                      Style="{StaticResource Btn}"
+                      MinHeight="30" Padding="10,0"
+                      Margin="0,0,6,6"
+                      Click="OnMuteAll"
+                      ToolTip="Server-mute every account that is in voice, or unmute them all" />
+              <Button x:Name="DeafenAllButton"
+                      Content="Deafen all"
+                      Style="{StaticResource Btn}"
+                      MinHeight="30" Padding="10,0"
+                      Margin="0,0,6,6"
+                      Click="OnDeafenAll"
+                      ToolTip="Server-deafen every account that is in voice, or undefan them all" />
+            </WrapPanel>
+            <TextBlock x:Name="BulkHint"
+                       Style="{StaticResource TCap}"
+                       Margin="0,2,0,0"
+                       TextWrapping="Wrap"
+                       Text="Bulk actions work on every account, not just the ticks." />
+          </StackPanel>
+        </Grid>
+      </Border>
+
+      <!-- ============================================================
+           Which accounts, and which of them are in that server
+           ============================================================ -->
+      <Border Grid.Column="2" Style="{StaticResource Card}">
+        <Grid>
+          <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+          </Grid.RowDefinitions>
+
+          <TextBlock Grid.Row="0"
+                     Text="Accounts"
+                     Style="{StaticResource TSection}"
+                     Margin="0,0,0,10" />
+
+          <!-- Which accounts are in the picked server: green when they are,
+               amber when they are not, so joining is never a surprise. -->
+          <Border Grid.Row="1"
+                  x:Name="ServerFit"
+                  CornerRadius="9"
+                  Padding="11,7"
+                  Margin="0,0,0,10"
+                  Visibility="Collapsed">
+            <TextBlock x:Name="ServerFitText"
+                       Style="{StaticResource TCap}"
+                       TextWrapping="Wrap" />
+          </Border>
+
+          <Grid Grid.Row="2" Margin="0,0,0,8">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBox x:Name="AccountSearch"
+                     Grid.Column="0"
+                     MinHeight="30"
+                     Tag="Search an account" />
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="8,0,0,0">
+              <Button Content="All" Style="{StaticResource BtnFlat}"
+                      MinHeight="28" Padding="10,0" Click="OnAllAccounts" />
+              <Button Content="None" Style="{StaticResource BtnFlat}"
+                      MinHeight="28" Margin="6,0,0,0" Padding="10,0"
+                      Click="OnNoAccounts" />
+            </StackPanel>
+          </Grid>
+
+          <ScrollViewer Grid.Row="3"
+                        VerticalScrollBarVisibility="Auto"
+                        HorizontalScrollBarVisibility="Disabled">
+            <ItemsControl x:Name="AccountList">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <Border Style="{StaticResource Card}"
+                          Padding="9,7"
+                          Margin="0,0,0,6"
+                          Visibility="{Binding Visible}">
+                    <StackPanel>
+                      <!-- the little box above the account -->
+                      <Border Background="{Binding ChipTint}"
+                              CornerRadius="6"
+                              Padding="7,3"
+                              Margin="0,0,0,6"
+                              Visibility="{Binding ChipVisible}">
+                        <TextBlock Text="{Binding Chip}"
+                                   Style="{StaticResource TCap}"
+                                   FontSize="10.5"
+                                   Foreground="{Binding ChipInk}"
+                                   TextTrimming="CharacterEllipsis" />
+                      </Border>
+
+                      <Grid>
+                        <Grid.ColumnDefinitions>
+                          <ColumnDefinition Width="Auto" />
+                          <ColumnDefinition Width="Auto" />
+                          <ColumnDefinition Width="*" />
+                          <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+
+                        <CheckBox Grid.Column="0"
+                                  x:Name="Tick"
+                                  IsChecked="{Binding Checked, Mode=TwoWay}"
+                                  VerticalAlignment="Center"
+                                  Click="OnAccountTicked" />
+
+                        <Grid Grid.Column="1" Width="30" Height="30" Margin="8,0,0,0">
+                          <Border CornerRadius="15" Background="{Binding Avatar}">
+                            <TextBlock Text="{Binding Initial}"
+                                       FontSize="11" FontWeight="SemiBold"
+                                       Foreground="{Binding Ink}"
+                                       HorizontalAlignment="Center"
+                                       VerticalAlignment="Center" />
+                          </Border>
+                          <local:AvatarImage UserId="{Binding UserId}"
+                                             Hash="{Binding AvatarHash}"
+                                             Width="30" Height="30" />
+                        </Grid>
+
+                        <StackPanel Grid.Column="2" Margin="9,0,0,0" VerticalAlignment="Center">
+                          <TextBlock Text="{Binding Name}"
+                                     FontSize="12.5" FontWeight="SemiBold"
+                                     TextTrimming="CharacterEllipsis"
+                                     Foreground="{DynamicResource Text}" />
+                          <TextBlock Text="{Binding Detail}"
+                                     Style="{StaticResource TCap}"
+                                     FontSize="10.5"
+                                     TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+
+                        <Border Grid.Column="3"
+                                Width="9" Height="9"
+                                CornerRadius="5"
+                                VerticalAlignment="Center"
+                                Background="{Binding Dot}" />
+                      </Grid>
+                    </StackPanel>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </ScrollViewer>
+
+          <StackPanel Grid.Row="4" Margin="0,12,0,0">
+            <StackPanel Orientation="Horizontal">
+              <Button Content="Join voice"
+                      Style="{StaticResource BtnPrimary}"
+                      MinHeight="36" MinWidth="120"
+                      Click="OnJoin"
+                      ToolTip="Send the ticked accounts into the picked channel" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+              <CheckBox x:Name="MuteBox" Content="Join muted" Click="OnFlagsChanged" />
+              <CheckBox x:Name="DeafenBox"
+                        Content="Join deafened"
+                        Margin="14,0,0,0"
+                        Click="OnFlagsChanged" />
+            </StackPanel>
+          </StackPanel>
+        </Grid>
+      </Border>
+    </Grid>
+
+    <!-- ============================================================
+         Who is inside the picked channel, before anyone joins
+         ============================================================ -->
+    <Border Grid.Row="2" Style="{StaticResource Card}" Margin="0,14,0,0">
+      <Grid>
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto" />
+          <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <Grid Grid.Row="0">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" />
+          </Grid.ColumnDefinitions>
+          <TextBlock x:Name="InsideTitle"
+                     Grid.Column="0"
+                     Style="{StaticResource TSection}"
+                     Text="Inside the channel" />
+          <Button Grid.Column="1"
+                  Content="Refresh"
+                  Style="{StaticResource BtnFlat}"
+                  MinHeight="26"
+                  Click="OnRefreshMembers" />
+        </Grid>
+
+        <TextBlock x:Name="InsideHint"
+                   Grid.Row="1"
+                   Style="{StaticResource TCap}"
+                   Margin="0,8,0,0"
+                   TextWrapping="Wrap"
+                   Text="Pick a voice channel to see who is in it." />
+
+        <ItemsControl x:Name="MemberList" Grid.Row="1" Margin="0,10,0,0">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate>
+              <WrapPanel />
+            </ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate>
+              <Border Style="{StaticResource Pill}"
+                      Background="{DynamicResource Bg2}"
+                      Margin="0,0,7,7"
+                      Padding="6,4">
+                <StackPanel Orientation="Horizontal">
+                  <Grid Width="24" Height="24">
+                    <Border CornerRadius="12" Background="{Binding Avatar}">
+                      <TextBlock Text="{Binding Initial}"
+                                 FontSize="9.5" FontWeight="SemiBold"
+                                 Foreground="{Binding Ink}"
+                                 HorizontalAlignment="Center"
+                                 VerticalAlignment="Center" />
+                    </Border>
+                    <local:AvatarImage UserId="{Binding Id}"
+                                       Hash="{Binding AvatarHash}"
+                                       Width="24" Height="24" />
+                  </Grid>
+                  <TextBlock Text="{Binding Name}"
+                             Style="{StaticResource TRow}"
+                             FontSize="11.5"
+                             Margin="7,0,2,0"
+                             VerticalAlignment="Center" />
+                  <TextBlock Text="{Binding Note}"
+                             Visibility="{Binding NoteVisible}"
+                             Style="{StaticResource TCap}"
+                             FontSize="10"
+                             Margin="5,0,0,0"
+                             VerticalAlignment="Center" />
+                </StackPanel>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </Grid>
+    </Border>
+
+    <!-- ============================================================
+         Playback
+         ============================================================ -->
+    <Border Grid.Row="3" Style="{StaticResource Card}" Margin="0,14,0,0">
+      <Grid>
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="220" />
+          <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+
+        <StackPanel Grid.Column="0" Margin="0,0,22,0" VerticalAlignment="Center">
+          <TextBlock Text="NOW PLAYING" Style="{StaticResource TCap}" FontWeight="SemiBold" />
+          <TextBlock x:Name="TrackName"
+                     Style="{StaticResource TRow}"
+                     Margin="0,6,0,0"
+                     Text="nothing loaded" />
+          <Grid Height="6" Margin="0,11,0,0">
+            <Border Background="{DynamicResource Bg3}" CornerRadius="3" />
+            <Grid>
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition x:Name="PlayedColumn" Width="0*" />
+                <ColumnDefinition Width="*" />
+              </Grid.ColumnDefinitions>
+              <Border Grid.Column="0" Background="{DynamicResource Acc}" CornerRadius="3" />
+            </Grid>
+          </Grid>
+          <TextBlock x:Name="TrackClock" Style="{StaticResource TCap}" Margin="0,7,0,0" Text="0:00 / 0:00" />
+        </StackPanel>
+
+        <StackPanel Grid.Column="1" Margin="0,0,22,0" VerticalAlignment="Center">
+          <TextBlock x:Name="VolumeLabel" Style="{StaticResource TCap}" FontWeight="SemiBold" Text="Volume" />
+          <Slider x:Name="VolumeSlider"
+                  Minimum="0" Maximum="200" Value="100"
+                  Margin="0,6,0,0"
+                  ValueChanged="OnVolumeMoved" />
+          <TextBlock x:Name="BoostLabel" Style="{StaticResource TCap}" FontWeight="SemiBold" Margin="0,12,0,0" Text="Boost" />
+          <Slider x:Name="BoostSlider"
+                  Minimum="100" Maximum="800" Value="100"
+                  Margin="0,6,0,0"
+                  ValueChanged="OnBoostMoved" />
+        </StackPanel>
+
+        <StackPanel Grid.Column="2" VerticalAlignment="Center">
+          <StackPanel Orientation="Horizontal">
+            <Button Content="Choose file…" Style="{StaticResource Btn}" Click="OnChooseFile" />
+            <Button Content="Play on ticked"
+                    Style="{StaticResource BtnPrimary}"
+                    Margin="8,0,0,0"
+                    Click="OnPlay"
+                    ToolTip="Every account ticked on the left" />
+            <Button Content="Play on all"
+                    Style="{StaticResource Btn}"
+                    Margin="8,0,0,0"
+                    Click="OnPlayEveryone"
+                    ToolTip="Every account that is sitting in a voice channel" />
+            <Button Content="Stop" Style="{StaticResource Btn}" Margin="8,0,0,0" Click="OnStop" />
+          </StackPanel>
+          <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+            <Button Content="-10s" Style="{StaticResource Btn}" MinWidth="58" Click="OnBack" />
+            <Button Content="+10s" Style="{StaticResource Btn}" MinWidth="58" Margin="8,0,0,0" Click="OnForward" />
+            <CheckBox x:Name="LoopBox"
+                      Content="Loop"
+                      Margin="16,0,0,0"
+                      Click="OnLoopChanged" />
+            <Button Content="Channels per account…"
+                    Style="{StaticResource Btn}"
+                    Margin="16,0,0,0"
+                    Click="OnGoRouting"
+                    ToolTip="Put one account in one channel, another somewhere else" />
+          </StackPanel>
+        </StackPanel>
+      </Grid>
+    </Border>
+  </Grid>
+</UserControl>
