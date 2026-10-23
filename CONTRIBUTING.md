@@ -1,15 +1,15 @@
-# Contributing to VoiceHive
+# Contributing to Alvoxa
 
-Thanks for taking a look. VoiceHive is a small project, so the process is short and
+Thanks for taking a look. Alvoxa is a small project, so the process is short and
 informal — there is no CLA to sign and no committee to convince. If something here is
 unclear, open an issue and ask.
 
-VoiceHive is at **v0.0.1-beta**, so expect missing pieces and the occasional crash.
+Alvoxa is at **v0.0.4**, so expect missing pieces and the occasional crash.
 "Here's what broke and here's the log" is genuinely useful right now.
 
-## Before you start 
+## Before you start
 
-- Check the [open issues](https://github.com/xavort/VoiceHive/issues) so we don't end up
+- Check the [open issues](https://github.com/Bxat01/Alvoxa/issues) so we don't end up
   with two people fixing the same thing.
 - For anything bigger than a small fix, open an issue first and describe what you want to
   change. It is much easier to agree on a direction before the code exists.
@@ -17,30 +17,26 @@ VoiceHive is at **v0.0.1-beta**, so expect missing pieces and the occasional cra
 ## Setting up
 
 ```bat
-git clone https://github.com/xavort/VoiceHive
-cd VoiceHive
+git clone https://github.com/Bxat01/Alvoxa
+cd Alvoxa
 py -3.13 -m pip install -r requirements.txt
-py -3.13 main.py
+build.bat
+desktop\bin\Release\Alvoxa.exe
 ```
 
-The app is plain Tkinter, so there is no build step — edit the file and run it again.
+The project has two parts: the Python engine in `engine/` and the WPF desktop
+app in `desktop/`. `Alvoxa.bat` builds the desktop app when needed and starts
+both parts together. For normal use, run `Alvoxa.bat`.
 
-If you want to test the voice pipeline without clicking through the UI, `mini_voice.py`
-is built for that:
-
-```bat
-py -3.13 mini_voice.py listen     :: join and print the counters
-py -3.13 mini_voice.py tone       :: send a 440 Hz tone and check it comes back
-py -3.13 mini_voice.py analyze    :: re-check the saved capture
-```
-
-It logs the test accounts in, so point it at throwaway tokens.
+The first build downloads the pinned WebView2 SDK and Roslyn compiler from
+NuGet. Their SHA-256 hashes are verified, and the packages are stored under
+`%LOCALAPPDATA%\Alvoxa\build-deps` rather than in the repository.
 
 ### Handy switches
 
 | Variable | Effect |
 | --- | --- |
-| `DISVBC_NO_AUTOSTART=1` | Opens the window without connecting any account. Useful for UI work. |
+| `ALVOXA_NO_AUTOSTART=1` | Starts the engine without automatically connecting saved accounts. |
 
 ## What to work on
 
@@ -55,12 +51,13 @@ Good first contributions tend to be:
 
 There is no formatter config to fight with; just match the file you are editing:
 
-- The UI, the account sessions and the receive pipeline are separate concerns — keep the
-  receive code inside `voice_listen.py`.
-- Tkinter callbacks must never block. Use timers, `after`, or the existing worker loop
-  instead of sleeping or waiting inline.
-- Standard library first. The project has exactly one dependency and it would be nice to
-  keep it that way; if you need something new, explain why in the PR.
+- Keep Discord/account and voice behavior in the Python engine; keep presentation
+  behavior in the WPF desktop app. The engine and window communicate through the
+  JSON-lines protocol documented in `docs/ENGINE.md`.
+- Keep UI actions responsive. Network and audio work belongs on the engine's
+  existing worker/event-loop paths, not in synchronous UI callbacks.
+- Prefer the standard library and existing dependencies. Explain any new runtime
+  dependency in the pull request.
 - Prefer a clear variable over a clever one-liner. If a protocol detail is non-obvious
   (and with voice there always is one), leave a comment explaining *why*, not what.
 
@@ -68,8 +65,11 @@ There is no formatter config to fight with; just match the file you are editing:
 
 - `accounts.json` — it contains real tokens. It is in `.gitignore`; leave it there.
 - Tokens, session ids, webhook URLs or full guild/member dumps in test output or logs.
-- `__pycache__`, `*.pyc`, `.venv/`, WAV captures or a bundled `ffmpeg.exe`. Run
-  `clean.bat` if your tree picked up any of these.
+- `__pycache__`, `*.pyc`, `.venv/`, WAV captures, generated build output, or a
+  bundled `ffmpeg.exe`.
+- Downloaded package caches, compiler binaries, or release executables. The
+  build scripts restore their pinned dependencies outside the repository;
+  publish built executables as GitHub Release assets instead.
 
 If you accidentally commit a token, treat it as compromised and reset the account's
 token in Discord immediately — then read [SECURITY.md](SECURITY.md).
