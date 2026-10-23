@@ -1,5 +1,5 @@
 # ---------------------------------------------------------------------------
-# VoiceHive - things that must never end up in the repository
+# Alvoxa - things that must never end up in the repository
 # ---------------------------------------------------------------------------
 
 # Discord tokens are stored here.  NEVER commit this file.
@@ -13,23 +13,39 @@ __pycache__/
 .mypy_cache/
 .ruff_cache/
 
-# Virtual environments
+# Local Python environments
 .venv/
 venv/
 env/
 
+# Build output and generated runtime data
+bin/
+obj/
+*.log
+build/
+dist/
+packages/
+desktop/packages/
+installer/dist/
+installer/build/
+*.WebView2/
+
 # Audio dumps produced by "Save 10s" / the test tone
 *.wav
-voicehive_*.wav
+alvoxa_*.wav
 
 # Locally bundled FFmpeg (used only when it is not on PATH)
 ffmpeg.exe
 ffprobe.exe
-bin/
 
 # Editors / OS noise
 .vscode/
 .idea/
+.vs/
 *.swp
+*.suo
+*.user
+*.bak
+*.tmp
 Thumbs.db
 Desktop.ini
