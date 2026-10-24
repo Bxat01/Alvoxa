@@ -44,7 +44,7 @@ namespace Alvoxa
             Subtitle.Text = state.Accounts.Count == 0
                 ? "Nothing here yet. Add an account, or paste a stack of tokens."
                 : state.Accounts.Count + " account(s), " + online +
-                  " connected. Stored in accounts.json next to the app.";
+                  " connected. Encrypted in %LOCALAPPDATA%\\Alvoxa\\accounts.json.";
         }
 
         // -- toolbar -----------------------------------------------------

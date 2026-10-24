@@ -3,6 +3,10 @@
 accounts.json holds nothing but the id, a label and the token, and it is the
 only file the engine ever writes to.  Everything else here is runtime state
 that is rebuilt every launch.
+
+On Windows the file is encrypted with DPAPI, so a copied accounts.json is
+useless on another machine or under another Windows account.  A plain-text
+file written by an older build is read once and rewritten encrypted.
 """
 
 from __future__ import annotations
@@ -14,8 +18,10 @@ import uuid
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional
 
-from . import config
+from . import config, secretstore
 from .log import warn
+
+_MAGIC = b"ALVOXA-ACCOUNTS-1\n"
 
 
 @dataclass
@@ -105,9 +111,19 @@ def load_accounts(path: Optional[str] = None) -> List[Account]:
     target = path or config.ACCOUNTS_FILE
     if not os.path.exists(target):
         return []
+    legacy = False
     try:
-        with open(target, "r", encoding="utf-8") as fh:
-            raw = fh.read().strip()
+        with open(target, "rb") as fh:
+            blob = fh.read()
+        if not blob.strip():
+            return []
+        if blob.startswith(_MAGIC):
+            raw = secretstore.unprotect(blob[len(_MAGIC):]).decode("utf-8")
+        else:
+            # Written by a build that stored tokens in the clear.
+            raw = blob.decode("utf-8", "replace")
+            legacy = True
+        raw = raw.strip()
         if not raw:
             return []
         data = json.loads(raw)
@@ -127,6 +143,9 @@ def load_accounts(path: Optional[str] = None) -> List[Account]:
             name=str(entry.get("name") or "Account"),
             token=token,
         ))
+    if legacy and out:
+        # Migrate on the first successful read so the plain text goes away.
+        save_accounts(out, target)
     return out
 
 
@@ -134,9 +153,16 @@ def save_accounts(accounts: List[Account], path: Optional[str] = None) -> bool:
     """Write accounts.json atomically, so a crash cannot leave it half written."""
     target = path or config.ACCOUNTS_FILE
     try:
+        payload = json.dumps(
+            [a.to_dict() for a in accounts], indent=2).encode("utf-8")
+        try:
+            blob = _MAGIC + secretstore.protect(payload)
+        except Exception as exc:
+            warn(f"could not encrypt {os.path.basename(target)}: {exc}")
+            blob = payload
         tmp = target + ".tmp"
-        with open(tmp, "w", encoding="utf-8") as fh:
-            json.dump([a.to_dict() for a in accounts], fh, indent=2)
+        with open(tmp, "wb") as fh:
+            fh.write(blob)
         os.replace(tmp, target)
         return True
     except Exception as exc:

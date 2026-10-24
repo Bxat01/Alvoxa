@@ -22,6 +22,14 @@ from .log import debug, error, info, warn
 TICK = 0.7
 
 
+def _redacted(args: dict) -> dict:
+    """The debug log must never keep a Discord token around in plain text."""
+    return {
+        key: ("***" if "token" in key.lower() or "password" in key.lower() else value)
+        for key, value in args.items()
+    }
+
+
 class Server:
     def __init__(self, channel, engine) -> None:
         self.channel = channel
@@ -69,7 +77,7 @@ class Server:
                               f"Unknown command '{command}'.")
             return
 
-        debug(f"-> {command} {args}")
+        debug(f"-> {command} {_redacted(args)}")
         try:
             data = handler(self.engine, args)
         except EngineError as exc:

@@ -10,10 +10,6 @@ set "MSBUILD=%WINDIR%\Microsoft.NET\Framework64\v4.0.30319\MSBuild.exe"
 set "BUILD_DEPENDENCIES=%LOCALAPPDATA%\Alvoxa\build-deps"
 set "CSCTOOL=%BUILD_DEPENDENCIES%\Microsoft.Net.Compilers.Toolset.4.14.0\tasks\net472"
 set "WEBVIEW_PACKAGE=%BUILD_DEPENDENCIES%\Microsoft.Web.WebView2.1.0.4258.31"
-set "WEBVIEW_FIXED_VERSION=156.0.4314.42"
-set "WEBVIEW_FIXED_CAB=%PREREQUISITES%\Microsoft.WebView2.FixedVersionRuntime.%WEBVIEW_FIXED_VERSION%.x64.cab"
-set "WEBVIEW_RUNTIME_ROOT=%BUILD%\WebView2Runtime"
-set "WEBVIEW_RUNTIME=%WEBVIEW_RUNTIME_ROOT%\Microsoft.WebView2.FixedVersionRuntime.%WEBVIEW_FIXED_VERSION%.x64"
 set "WEBVIEW_BOOTSTRAPPER=%PREREQUISITES%\MicrosoftEdgeWebview2Setup.exe"
 
 cd /d "%ROOT%"
@@ -40,22 +36,6 @@ if not exist "%WEBVIEW_BOOTSTRAPPER%" (
     echo Downloading the official WebView2 online bootstrapper...
     curl.exe -fL --retry 3 "https://go.microsoft.com/fwlink/p/?LinkId=2124703" -o "%WEBVIEW_BOOTSTRAPPER%"
     if errorlevel 1 exit /b 1
-)
-
-if not exist "%WEBVIEW_FIXED_CAB%" (
-    echo Downloading the official WebView2 fixed runtime for offline and portable releases...
-    curl.exe -fL --retry 3 "https://msedge.sf.dl.delivery.mp.microsoft.com/filestreamingservice/files/074c0930-36ad-4756-9d04-dfe0e503bd94/Microsoft.WebView2.FixedVersionRuntime.%WEBVIEW_FIXED_VERSION%.x64.cab" -o "%WEBVIEW_FIXED_CAB%"
-    if errorlevel 1 exit /b 1
-)
-
-if exist "%WEBVIEW_RUNTIME_ROOT%" rmdir /s /q "%WEBVIEW_RUNTIME_ROOT%"
-mkdir "%WEBVIEW_RUNTIME_ROOT%"
-echo Extracting the fixed WebView2 runtime...
-expand.exe -F:* "%WEBVIEW_FIXED_CAB%" "%WEBVIEW_RUNTIME_ROOT%" >nul
-if errorlevel 1 exit /b 1
-if not exist "%WEBVIEW_RUNTIME%\msedgewebview2.exe" (
-    echo The WebView2 runtime archive did not contain the expected executable.
-    exit /b 1
 )
 
 echo Bundling the Python engine...

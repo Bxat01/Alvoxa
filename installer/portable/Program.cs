@@ -157,11 +157,8 @@ namespace Alvoxa.Portable
                     }
                     var marker = Path.Combine(root, ".payload.sha256");
                     var enginePath = Path.Combine(root, "AlvoxaEngine.exe");
-                    var webViewRuntimePath = Path.Combine(
-                        root, "WebView2Runtime", "msedgewebview2.exe");
                     if (!File.Exists(applicationPath)
                         || !File.Exists(enginePath)
-                        || !File.Exists(webViewRuntimePath)
                         || !File.Exists(marker)
                         || !string.Equals(File.ReadAllText(marker), fingerprint, StringComparison.Ordinal))
                     {

@@ -3,6 +3,29 @@
 Everything that changed from the **first version** of Alvoxa to the one in this
 repo today.
 
+## v0.0.5
+
+- Fix `"engine could not be started"`: the desktop app now launches the bundled
+  `AlvoxaEngine.exe` first and only falls back to a system Python, so end users
+  never have to install Python.
+- Look for the engine next to the app, one folder up, and in the working
+  directory, and pass `ALVOXA_APP_DIR` / `ALVOXA_DATA_DIR` to it.
+- Store accounts in `%LOCALAPPDATA%\Alvoxa\accounts.json` and encrypt that file
+  with Windows DPAPI. Tokens are no longer readable in plain text, and a file
+  copied to another machine or user cannot be decrypted. Existing plain-text
+  files are migrated automatically on first launch.
+- Redact tokens from the engine's debug log.
+- Stop bundling the WebView2 fixed runtime (853 MB). The app uses the WebView2
+  runtime that Windows already ships with, and the online installer installs it
+  when it is missing. Downloads drop from ~394 MB to under 23 MB for every
+  build.
+- Fix the portable launcher so it no longer re-extracts the whole payload on
+  every start because of a missing `WebView2Runtime` folder.
+- Show `v0.0.5` in the window header and the Dashboard exactly like the
+  assembly, engine and installer versions.
+- Build three Windows x64 releases: online setup, offline setup, and a
+  single-file portable launcher.
+
 ## v0.0.4
 
 - Set the current application, portable launcher, engine, and installer version

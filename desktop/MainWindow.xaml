@@ -52,7 +52,7 @@
                      Style="{StaticResource TCap}"
                      FontWeight="SemiBold"
                      Foreground="{DynamicResource Text2}"
-                     Text="v0.0.4" />
+                     Text="v0.0.5" />
         </Border>
       </StackPanel>
 

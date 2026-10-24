@@ -11,12 +11,6 @@ ROOT = Path(__file__).resolve().parent.parent
 BUILD = Path(__file__).resolve().parent / "build"
 DESKTOP = ROOT / "desktop" / "bin" / "Release"
 ENGINE = BUILD / "engine" / "AlvoxaEngine.exe"
-WEBVIEW_FIXED_VERSION = os.environ.get("WEBVIEW_FIXED_VERSION", "156.0.4314.42")
-WEBVIEW_RUNTIME = (
-    BUILD
-    / "WebView2Runtime"
-    / f"Microsoft.WebView2.FixedVersionRuntime.{WEBVIEW_FIXED_VERSION}.x64"
-)
 PAYLOAD = BUILD / "payload.zip"
 ONLINE_STAGE = BUILD / "stage-online"
 OFFLINE_STAGE = BUILD / "stage-offline"
@@ -33,7 +27,6 @@ def main() -> int:
         DESKTOP / "Assets" / "captcha.html",
         ROOT / "desktop" / "Assets" / "alvoxa.ico",
         ENGINE,
-        WEBVIEW_RUNTIME / "msedgewebview2.exe",
         ROOT / "LICENSE",
         ROOT / "SECURITY.md",
     ]
@@ -64,11 +57,7 @@ def main() -> int:
         (ROOT / "LICENSE", "LICENSE"),
         (ROOT / "SECURITY.md", "SECURITY.md"),
     ]
-    offline_entries = [
-        (path, Path("WebView2Runtime") / path.relative_to(WEBVIEW_RUNTIME))
-        for path in WEBVIEW_RUNTIME.rglob("*")
-        if path.is_file()
-    ]
+    offline_entries = []
 
     with zipfile.ZipFile(PAYLOAD, "w", compression=zipfile.ZIP_DEFLATED,
                          compresslevel=6) as archive:
