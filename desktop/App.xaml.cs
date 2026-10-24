@@ -35,7 +35,22 @@ namespace Alvoxa
                     ProjectRoot = dir.FullName;
                     break;
                 }
+                // Also check common subdirs
+                var pkg2 = System.IO.Path.Combine(dir.FullName, "bin", "AlvoxaEngine.exe");
+                if (System.IO.File.Exists(pkg2))
+                {
+                    ProjectRoot = dir.FullName;
+                    break;
+                }
                 dir = dir.Parent;
+            }
+            // Also look in same dir as exe
+            if (ProjectRoot == null)
+            {
+                if (System.IO.File.Exists(System.IO.Path.Combine(folder, "AlvoxaEngine.exe")))
+                {
+                    ProjectRoot = folder;
+                }
             }
             if (ProjectRoot == null)
             {

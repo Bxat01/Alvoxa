@@ -63,16 +63,32 @@ namespace Alvoxa
         public bool Start(string workingDirectory)
         {
             var bundledEngine = Path.Combine(workingDirectory, "AlvoxaEngine.exe");
-            var candidates = new[]
+            var entryAsm = System.Reflection.Assembly.GetEntryAssembly();
+            var exeDir = entryAsm == null ? null : Path.GetDirectoryName(entryAsm.Location);
+            if (string.IsNullOrEmpty(exeDir))
             {
-                new[] { File.Exists(bundledEngine) ? bundledEngine : "", "" },
-                new[] { "py", "-3.13 -m engine" },
-                new[] { "py", "-m engine" },
-                new[] { "python", "-m engine" }
-            };
+                exeDir = AppDomain.CurrentDomain.BaseDirectory;
+            }
+            var bundledEngine2 = Path.Combine(exeDir != null ? exeDir : workingDirectory, "AlvoxaEngine.exe");
+            var parentDir = exeDir != null ? Path.GetDirectoryName(exeDir) : null;
+            var bundledEngine3 = Path.Combine(parentDir != null ? parentDir : workingDirectory, "AlvoxaEngine.exe");
+            string engineToUse = null;
+            if (File.Exists(bundledEngine)) engineToUse = bundledEngine;
+            else if (File.Exists(bundledEngine2)) engineToUse = bundledEngine2;
+            else if (File.Exists(bundledEngine3)) engineToUse = bundledEngine3;
+
+            var candidates = new System.Collections.Generic.List<string[]>();
+            if (!string.IsNullOrEmpty(engineToUse))
+            {
+                candidates.Add(new[] { engineToUse, "" });
+            }
+            candidates.Add(new[] { "py", "-3.13 -m engine" });
+            candidates.Add(new[] { "py", "-m engine" });
+            candidates.Add(new[] { "python", "-m engine" });
+            var candidateArray = candidates.ToArray();
 
             var last = "no python was found on this machine";
-            foreach (var candidate in candidates)
+            foreach (var candidate in candidateArray)
             {
                 if (candidate[0].Length == 0)
                 {
@@ -155,13 +171,27 @@ namespace Alvoxa
             info.EnvironmentVariables["PYTHONUNBUFFERED"] = "1";
             info.EnvironmentVariables["ALVOXA_UI"] = "1";
             info.EnvironmentVariables["ALVOXA_APP_DIR"] = workingDirectory;
-            if (File.Exists(Path.Combine(workingDirectory, "AlvoxaEngine.exe")))
+            var engineExeCheck = Path.Combine(workingDirectory, "AlvoxaEngine.exe");
+            if (!File.Exists(engineExeCheck))
+            {
+                var entryAsm2 = System.Reflection.Assembly.GetEntryAssembly();
+                var exeDir2 = entryAsm2 == null ? null : Path.GetDirectoryName(entryAsm2.Location);
+                if (string.IsNullOrEmpty(exeDir2)) exeDir2 = AppDomain.CurrentDomain.BaseDirectory;
+                if (exeDir2 != null && File.Exists(Path.Combine(exeDir2, "AlvoxaEngine.exe")))
+                {
+                    engineExeCheck = Path.Combine(exeDir2, "AlvoxaEngine.exe");
+                    workingDirectory = exeDir2;
+                    info.WorkingDirectory = workingDirectory;
+                }
+            }
+            if (File.Exists(engineExeCheck))
             {
                 var dataDirectory = Path.Combine(
                     Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                     "Alvoxa");
                 Directory.CreateDirectory(dataDirectory);
                 info.EnvironmentVariables["ALVOXA_DATA_DIR"] = dataDirectory;
+                info.EnvironmentVariables["ALVOXA_APP_DIR"] = workingDirectory;
             }
 
             var proc = new Process { StartInfo = info, EnableRaisingEvents = true };

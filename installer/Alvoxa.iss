@@ -1,6 +1,6 @@
 #define ProductName "Alvoxa"
-#define ProductVersion "0.0.4"
-#define ProductVersionNumeric "0.0.4.0"
+#define ProductVersion "0.0.5"
+#define ProductVersionNumeric "0.0.5.0"
 #define PublisherName "Alvoxa"
 
 #ifdef Offline
@@ -38,7 +38,7 @@ WizardStyle=modern dark slate includetitlebar
 LicenseFile=..\LICENSE
 InfoBeforeFile=build\SECURITY.txt
 OutputDir=dist
-OutputBaseFilename=Alvoxa-Setup-{#BuildName}-v0.0.4
+OutputBaseFilename=Alvoxa-Setup-{#BuildName}-v0.0.5
 Compression=lzma2/normal
 SolidCompression=yes
 SetupLogging=yes

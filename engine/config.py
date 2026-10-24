@@ -8,7 +8,7 @@ from __future__ import annotations
 import os
 
 PROJECT_NAME = "Alvoxa"
-PROJECT_VERSION = "0.0.4"
+PROJECT_VERSION = "0.0.5"
 PROJECT_TAGLINE = "Multi-Account Discord Voice Control"
 PROJECT_URL = "https://github.com/Bxat01/Alvoxa"
 
