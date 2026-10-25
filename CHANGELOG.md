@@ -3,6 +3,44 @@
 Everything that changed from the **first version** of Alvoxa to the one in this
 repo today.
 
+## v0.0.6
+
+- **The production-only "accounts do not connect" bug is fixed.** The engine
+  wrote its JSON to the window using the Windows ANSI code page. A single
+  server name in Cyrillic or Arabic made that write fail, the entire state
+  event was thrown away, and the window looked empty even though the account
+  was online. The wire is now UTF-8 in both directions; a message that still
+  cannot be encoded is escaped rather than lost.
+- A failed write to the window is now written to `engine.log` instead of being
+  swallowed, so a silent drop can be diagnosed next time.
+- **Accounts look like people, not placeholders.** Once an account connects, the
+  list shows its real Discord username and avatar. The name you typed stays as a
+  second line, unless it was an automatic `Account 1` label.
+- **Copy Me** (new page): pick accounts, tick one server or all of them, and save
+  that server's custom emojis and stickers into
+  `Pictures\Alvoxa\Copy Me\<server>\Emojis` and `...\Stickers`. Files already
+  saved are skipped, so running it again is cheap.
+- **Stickers in Mini Discord.** Messages that carry a sticker now draw it like
+  any other picture instead of showing an empty message.
+- **Emoji that failed once are tried again.** A custom emoji that could not be
+  downloaded (usually because the network was not up yet) used to show
+  `:name:` until the app restarted. It is retried after a few minutes.
+- **Resizable Mini Discord channel list.** Drag the edge between the channel
+  list and the messages; it remembers its width between 170 and 460 pixels.
+- **Settings grew up.** A cache card shows how much emoji and sticker data is
+  on disk, with buttons to open or clear it, and a shortcut card lists the new
+  keys: `Ctrl+1…9` for the first nine pages, `Ctrl+0` for Copy Me, `Ctrl+,` for
+  Settings, and `Esc` to close it.
+- **The dashboard got quick access.** Join Server, Mini Discord, Voice and Copy
+  Me are one click from the front page, and the long warning text wraps instead
+  of running off the edge of the window.
+- Account rows put the typed label on the status line, so a long Discord name
+  can no longer run into the status pill in a narrow list.
+- **Broken characters fixed.** The Mini Discord hints and the changelog
+  contained double-encoded text (`â€¦`, `Â·`); they now read as `…` and `·`.
+- Version strings, installer names and the portable runtime folder all move to
+  `0.0.6`.
+
 ## v0.0.5
 
 - Fix `"engine could not be started"`: the desktop app now launches the bundled
@@ -85,7 +123,7 @@ and speaks to it over a pipe. `Alvoxa.bat` is the file you double-click.
 
 ---
 
-## This round â€” the feedback pass (still `v0.0.3-beta`)
+## This round — the feedback pass (still `v0.0.3-beta`)
 
 A round of fixes and small features asked for after using the app, kept to the
 same two halves: `engine/` talks to Discord, `desktop/` draws.
@@ -104,7 +142,7 @@ same two halves: `engine/` talks to Discord, `desktop/` draws.
 ### Join Server
 
 - **Joining now says what happened, per account.** Every account gets a line that
-  goes from *joiningâ€¦* to either **Joined** or the engine's own reason it could
+  goes from *joining…* to either **Joined** or the engine's own reason it could
   not (`already in it`, a captcha, a denied invite). A ticker keeps it moving and
   a reply that never comes is called out after 25 seconds as *no answer yet*
   instead of leaving the page silent.
@@ -173,7 +211,7 @@ it changed the two halves: `engine/` still does the talking to Discord, and
 
 - **A padlock on the channels that are not for everyone.** A channel that the
   open account cannot see, or that Discord marks private, is listed with a small
-  ðŸ”’ above its name - the same place Discord puts it.
+  🔒 above its name - the same place Discord puts it.
 - **Hidden channels are hidden, and one button reveals them.** The eye button
   next to the server name keeps them out of the list by default; press it and
   they appear (with their padlock) and can be opened and read like any other.
@@ -308,8 +346,8 @@ it changed the two halves: `engine/` still does the talking to Discord, and
   app. It opens fast: the page paints its shell first and the data follows.
 - **Real categories and real channel types.** The channel list is built from
   what the server actually has - category names as they are written, and a
-  typed icon per channel: `#` text, ðŸ“¢ announcement, ðŸ”Š / ðŸŽ¤ voice, ðŸ’¬ / ðŸ“· /
-  ðŸ“‹ forum and media, ðŸ”‡ locked. Hidden permissions are drawn as they are
+  typed icon per channel: `#` text, 📢 announcement, 🔊 / 🎤 voice, 💬 / 📷 /
+  📋 forum and media, 🔇 locked. Hidden permissions are drawn as they are
   reported rather than guessed.
 - **Linked voice from the chat page.** The voice bar joins and leaves through
   the same `voice.*` commands the Voice page uses, so both pages always agree
@@ -446,9 +484,9 @@ it changed the two halves: `engine/` still does the talking to Discord, and
   bug reports. It is git-ignored, and it should stay that way.
 - **Nothing is uploaded.** There is no server. The app talks to Discord and to
   nothing else.
-- **Layout, one line each:** `engine/` Python Â· `desktop/` WPF Â· `docs/`
-  documentation and screenshots Â· `logos/` source art Â· `tools/` the build
-  fallback Â· `Alvoxa.bat` the thing you double-click.
+- **Layout, one line each:** `engine/` Python · `desktop/` WPF · `docs/`
+  documentation and screenshots · `logos/` source art · `tools/` the build
+  fallback · `Alvoxa.bat` the thing you double-click.
 
 
 ## [2026-10-18] - round four

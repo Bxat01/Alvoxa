@@ -149,6 +149,35 @@ def _attachments(message) -> List[dict]:
     return out
 
 
+def _stickers(message) -> List[dict]:
+    """Stickers on a message, shaped like an attachment so the window draws
+    them with the same code it already uses for pictures."""
+    out: List[dict] = []
+    for sticker in list(getattr(message, "stickers", []) or []):
+        sid = getattr(sticker, "id", None)
+        if sid is None:
+            continue
+        name = str(getattr(sticker, "name", "") or "sticker")
+        # 1 png, 2 apng, 3 lottie, 4 gif.  A lottie sticker is JSON, which the
+        # window cannot draw, so it is skipped rather than shown as a card.
+        try:
+            fmt = int(getattr(getattr(sticker, "format", None), "value", 1) or 1)
+        except (TypeError, ValueError):
+            fmt = 1
+        if fmt == 3:
+            continue
+        ext = "gif" if fmt == 4 else "png"
+        out.append({
+            "name": name,
+            "url": "https://media.discordapp.net/stickers/{0}.{1}?size=320".format(sid, ext),
+            "content_type": "image/" + ext,
+            "kind": "image",
+            "size": 0,
+            "sticker": True,
+        })
+    return out
+
+
 def _shape(account, message) -> dict:
     """One message, flattened to the handful of fields the window shows."""
     author = getattr(message, "author", None)
@@ -156,7 +185,7 @@ def _shape(account, message) -> dict:
     display = (getattr(author, "display_name", None)
                or getattr(author, "name", None)
                or author_id or "?")
-    files = _attachments(message)
+    files = _attachments(message) + _stickers(message)
     return {
         "id": str(getattr(message, "id", "") or ""),
         "author_id": author_id,

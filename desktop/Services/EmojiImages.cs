@@ -21,7 +21,8 @@ namespace Alvoxa
     {
         private static readonly Dictionary<string, ImageSource> Ready =
             new Dictionary<string, ImageSource>();
-        private static readonly HashSet<string> Failed = new HashSet<string>();
+        private static readonly Dictionary<string, DateTime> FailedAt =
+            new Dictionary<string, DateTime>();
         private static readonly Dictionary<string, List<Action<ImageSource>>> Waiting =
             new Dictionary<string, List<Action<ImageSource>>>();
         private static readonly object Gate = new object();
@@ -93,7 +94,7 @@ namespace Alvoxa
                 {
                     return found;
                 }
-                if (Failed.Contains(key))
+                if (RecentlyFailed(key))
                 {
                     return null;
                 }
@@ -192,6 +193,31 @@ namespace Alvoxa
             FetchFrom(Key(id, animated), UrlOf(id, animated), FileOf(id, animated), ready);
         }
 
+        /// <summary>
+        /// Forget every picture held in memory, so the next row that needs one
+        /// reads it from disk again. Used after the cache folder is emptied.
+        /// </summary>
+        public static void ClearMemory()
+        {
+            lock (Gate)
+            {
+                Ready.Clear();
+                FailedAt.Clear();
+            }
+        }
+
+        private static bool RecentlyFailed(string key)        {
+            DateTime when;
+            if (!FailedAt.TryGetValue(key, out when))
+            {
+                return false;
+            }
+            // A picture that failed once is tried again later: the usual cause
+            // is the network not being up yet, not a missing emoji. Five
+            // minutes keeps a genuinely dead id from being hammered.
+            return (DateTime.UtcNow - when).TotalMinutes < 5.0;
+        }
+
         /// <summary>The shared download path, whatever the picture came from.</summary>
         private static void FetchFrom(string key, string url, string path,
                                       Action<ImageSource> ready)
@@ -203,7 +229,7 @@ namespace Alvoxa
                     ready(Ready[key]);
                     return;
                 }
-                if (Failed.Contains(key))
+                if (RecentlyFailed(key))
                 {
                     ready(null);
                     return;
@@ -323,10 +349,11 @@ namespace Alvoxa
                 Waiting.Remove(key);
                 if (image == null)
                 {
-                    Failed.Add(key);
+                    FailedAt[key] = DateTime.UtcNow;
                 }
                 else
                 {
+                    FailedAt.Remove(key);
                     Ready[key] = image;
                 }
             }

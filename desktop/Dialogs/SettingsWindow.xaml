@@ -46,7 +46,8 @@
                 Style="{StaticResource BtnClose}" Click="OnClose" />
       </Grid>
 
-      <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="0">
+      <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto"
+                    HorizontalScrollBarVisibility="Disabled" Padding="0">
         <StackPanel Margin="22,18,22,18">
 
           <!-- ========================================================
@@ -114,6 +115,67 @@
                         Padding="14,0" Margin="8,0,0,0" Click="OnOpenLog" />
               </StackPanel>
             </StackPanel>
+          </Border>
+
+          <!-- ========================================================
+               Cache
+               ======================================================== -->
+          <TextBlock Text="Cache" Style="{StaticResource TSection}" Margin="0,22,0,0" />
+          <TextBlock Style="{StaticResource TBody}" Margin="0,4,0,12"
+                     Text="Emoji and sticker pictures are kept on this machine so they draw instantly next time. Clearing them only costs a download." />
+
+          <Border Style="{StaticResource Card}">
+            <StackPanel>
+              <TextBlock x:Name="CacheLine" Style="{StaticResource TBody}" TextWrapping="Wrap" />
+              <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
+                <Button Content="Open the cache" Style="{StaticResource Btn}"
+                        Padding="14,0" Click="OnOpenCache" />
+                <Button Content="Clear the cache" Style="{StaticResource BtnDanger}"
+                        Padding="14,0" Margin="8,0,0,0" Click="OnClearCache" />
+              </StackPanel>
+            </StackPanel>
+          </Border>
+
+          <!-- ========================================================
+               Shortcuts
+               ======================================================== -->
+          <TextBlock Text="Shortcuts" Style="{StaticResource TSection}" Margin="0,22,0,0" />
+          <TextBlock Style="{StaticResource TBody}" Margin="0,4,0,12"
+                     Text="The same keys work wherever you are in the window." />
+
+          <Border Style="{StaticResource Card}">
+            <Grid>
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+              </Grid.ColumnDefinitions>
+              <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+              </Grid.RowDefinitions>
+
+              <TextBlock Grid.Row="0" Grid.Column="0" Text="Dashboard, Accounts, Join Server … Reactions"
+                         Style="{StaticResource TBody}" Margin="0,0,0,8" />
+              <TextBlock Grid.Row="0" Grid.Column="1" Text="Ctrl + 1 … 9"
+                         Style="{StaticResource TMono}" Margin="16,0,0,8" />
+
+              <TextBlock Grid.Row="1" Grid.Column="0" Text="Copy Me"
+                         Style="{StaticResource TBody}" Margin="0,0,0,8" />
+              <TextBlock Grid.Row="1" Grid.Column="1" Text="Ctrl + 0"
+                         Style="{StaticResource TMono}" Margin="16,0,0,8" />
+
+              <TextBlock Grid.Row="2" Grid.Column="0" Text="Settings"
+                         Style="{StaticResource TBody}" Margin="0,0,0,8" />
+              <TextBlock Grid.Row="2" Grid.Column="1" Text="Ctrl + ,"
+                         Style="{StaticResource TMono}" Margin="16,0,0,8" />
+
+              <TextBlock Grid.Row="3" Grid.Column="0" Text="Close a popup or the settings window"
+                         Style="{StaticResource TBody}" />
+              <TextBlock Grid.Row="3" Grid.Column="1" Text="Esc"
+                         Style="{StaticResource TMono}" Margin="16,0,0,0" />
+            </Grid>
           </Border>
 
           <!-- ========================================================

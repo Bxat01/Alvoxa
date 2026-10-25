@@ -52,6 +52,7 @@ namespace Alvoxa
             _views.Add(new ListenView());
             _views.Add(new RoutingView());
             _views.Add(new ReactionsView());
+            _views.Add(new CopyMeView());
 
             Ui.Shell = this;
 
@@ -420,6 +421,48 @@ namespace Alvoxa
                 _settings.WindowState = WindowState.Normal;
             }
             _settings.Activate();
+        }
+
+        /// <summary>
+        /// Ctrl+1…9 jump straight to a page, Ctrl+0 opens Copy Me and Ctrl+,
+        /// opens Settings. Kept here rather than on each page so the keys mean
+        /// the same thing wherever the focus happens to be.
+        /// </summary>
+        protected override void OnPreviewKeyDown(KeyEventArgs e)
+        {
+            base.OnPreviewKeyDown(e);
+            if (e.Handled ||
+                (Keyboard.Modifiers & ModifierKeys.Control) != ModifierKeys.Control)
+            {
+                return;
+            }
+
+            if (e.Key == Key.OemComma)
+            {
+                OnSettings(this, null);
+                e.Handled = true;
+                return;
+            }
+
+            var index = -1;
+            if (e.Key >= Key.D1 && e.Key <= Key.D9)
+            {
+                index = e.Key - Key.D1;
+            }
+            else if (e.Key >= Key.NumPad1 && e.Key <= Key.NumPad9)
+            {
+                index = e.Key - Key.NumPad1;
+            }
+            else if (e.Key == Key.D0 || e.Key == Key.NumPad0)
+            {
+                index = 9;
+            }
+
+            if (index >= 0 && index < Nav.Items.Count)
+            {
+                Nav.SelectedIndex = index;
+                e.Handled = true;
+            }
         }
 
         // -- window chrome -------------------------------------------------

@@ -1,3 +1,4 @@
+using System;
 using System.Windows;
 using System.Windows.Media;
 
@@ -56,13 +57,35 @@ namespace Alvoxa
         public string Sub
         {
             get { return _sub; }
-            set { Set(ref _sub, value); }
+            set
+            {
+                if (Set(ref _sub, value))
+                {
+                    Raise(nameof(SubLine));
+                }
+            }
         }
 
         public string Detail
         {
             get { return _detail; }
-            set { Set(ref _detail, value); }
+            set
+            {
+                if (Set(ref _detail, value))
+                {
+                    Raise(nameof(SubLine));
+                }
+            }
+        }
+
+        /// <summary>
+        /// The second line of the row: the label the user typed, then the
+        /// status. They share a line so a narrow list never has the label
+        /// running into the status pill on the right.
+        /// </summary>
+        public string SubLine
+        {
+            get { return string.IsNullOrEmpty(_sub) ? _detail : _sub + "  ·  " + _detail; }
         }
 
         public Brush DetailBrush
@@ -118,15 +141,22 @@ namespace Alvoxa
         public void Copy(AccountState account, bool selected)
         {
             var trimmed = (account.Name ?? "").Trim();
+            var tag = (account.Tag ?? "").Trim();
             var label = trimmed.Length == 0 ? account.Id : trimmed;
 
-            Initial = Initials.Of(label);
-            Avatar = RowSync.Avatar(label);
-            InitialInk = RowSync.AvatarInk(label);
+            // Once Discord tells us who the account really is, that is what
+            // the list should say. The label the user typed stays underneath,
+            // unless it was one of the "Account 1" placeholders.
+            var display = tag.Length > 0 ? tag : label;
+            var labelIsPlaceholder = label.StartsWith("Account ", StringComparison.OrdinalIgnoreCase);
+
+            Initial = Initials.Of(display);
+            Avatar = RowSync.Avatar(display);
+            InitialInk = RowSync.AvatarInk(display);
             UserId = account.UserId ?? "";
             AvatarHash = account.AvatarHash ?? "";
-            Name = label;
-            Sub = string.IsNullOrEmpty(account.Tag) ? "" : "@" + account.Tag;
+            Name = display;
+            Sub = tag.Length > 0 && !labelIsPlaceholder ? label : "";
             Dot = RowSync.Status(account.Status);
 
             if (!string.IsNullOrEmpty(account.Error))
@@ -741,11 +771,13 @@ namespace Alvoxa
         public void Copy(AccountState account, string target)
         {
             var trimmed = (account.Name ?? "").Trim();
+            var tag = (account.Tag ?? "").Trim();
             var label = trimmed.Length == 0 ? account.Id : trimmed;
-            Initial = Initials.Of(label);
-            Avatar = RowSync.Avatar(label);
-            InitialInk = RowSync.AvatarInk(label);
-            Name = label;
+            var display = tag.Length > 0 ? tag : label;
+            Initial = Initials.Of(display);
+            Avatar = RowSync.Avatar(display);
+            InitialInk = RowSync.AvatarInk(display);
+            Name = display;
             if (string.IsNullOrEmpty(target))
             {
                 Target = "no target yet";

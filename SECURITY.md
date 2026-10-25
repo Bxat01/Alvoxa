@@ -4,7 +4,7 @@
 
 Please read this before you run Alvoxa. It's short.
 
-**Use it at your own risk.** This is beta software (v0.0.5). It comes with no
+**Use it at your own risk.** This is beta software (v0.0.6). It comes with no
 warranty of any kind, and the author accepts no responsibility for anything that
 happens because you ran it.
 

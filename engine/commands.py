@@ -361,6 +361,16 @@ def cmd_guilds_leave(engine, args: dict) -> dict:
                         _str(args, "guild_id"))
 
 
+def cmd_guilds_assets(engine, args: dict) -> dict:
+    """Servers with their custom emojis and stickers, for "Copy Me".
+
+    The account list is optional: with none ticked every connected account
+    is asked, which is what "all of them" means on that page.
+    """
+    return {"guilds": guilds.guild_assets(engine.controller, _ids(args),
+                                          _str(args, "guild_id"))}
+
+
 # ----------------------------------------------------------------------
 # mini discord
 # ----------------------------------------------------------------------
@@ -525,6 +535,7 @@ COMMANDS = {
 
     "guilds.of": cmd_guilds_of,
     "guilds.leave": cmd_guilds_leave,
+    "guilds.assets": cmd_guilds_assets,
 
     "chat.channels": cmd_chat_channels,
     "chat.preview": cmd_chat_preview,

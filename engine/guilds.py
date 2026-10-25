@@ -11,7 +11,7 @@ from typing import Dict, List
 
 from .errors import EngineError
 from .log import info
-from .pictures import avatar_hash
+from .pictures import asset_hash, avatar_hash
 
 
 def _count(channel, attr: str, default: int = 0) -> int:
@@ -156,6 +156,94 @@ def _member(member) -> dict:
         "self_mute": bool(getattr(member, "self_mute", False)),
         "self_deaf": bool(getattr(member, "self_deaf", False)),
     }
+
+
+def guild_assets(controller, acc_ids=None, guild_id: str = "") -> List[dict]:
+    """The custom emojis and stickers of every server, with download links.
+
+    "Copy Me" needs a picture address it can save, not a Discord object, so
+    each entry carries the CDN URL it is fetched from.  One connected account
+    is enough to describe a server; the first one that has the server loaded
+    wins, which keeps the list free of duplicates when several accounts share
+    a guild.
+    """
+    wanted = set(acc_ids or [])
+    found: Dict[str, dict] = {}
+
+    for worker in list(controller.workers.values()):
+        acc = getattr(worker, "acc", None)
+        if wanted and (acc is None or acc.id not in wanted):
+            continue
+        bot = worker.bot
+        if bot is None:
+            continue
+        for guild in list(getattr(bot, "guilds", []) or []):
+            gid = str(guild.id)
+            if guild_id and gid != guild_id:
+                continue
+            entry = found.get(gid)
+            if entry is None:
+                entry = {
+                    "id": gid,
+                    "name": guild.name or "",
+                    "icon": asset_hash(getattr(guild, "icon", None)),
+                    "emojis": [],
+                    "stickers": [],
+                }
+                found[gid] = entry
+            # Another account may already have filled this server in.
+            if entry["emojis"] or entry["stickers"]:
+                continue
+            entry["emojis"] = _emojis_of(guild)
+            entry["stickers"] = _stickers_of(guild)
+
+    return sorted(found.values(), key=lambda g: g["name"].lower())
+
+
+def _emojis_of(guild) -> List[dict]:
+    out: List[dict] = []
+    for emoji in list(getattr(guild, "emojis", []) or []):
+        eid = getattr(emoji, "id", None)
+        name = getattr(emoji, "name", None)
+        if eid is None or not name:
+            continue
+        animated = bool(getattr(emoji, "animated", False))
+        ext = "gif" if animated else "png"
+        out.append({
+            "id": str(eid),
+            "name": str(name),
+            "animated": animated,
+            "ext": ext,
+            "url": "https://cdn.discordapp.com/emojis/{0}.{1}".format(eid, ext),
+        })
+    out.sort(key=lambda e: e["name"].lower())
+    return out
+
+
+def _stickers_of(guild) -> List[dict]:
+    out: List[dict] = []
+    for sticker in list(getattr(guild, "stickers", []) or []):
+        sid = getattr(sticker, "id", None)
+        name = getattr(sticker, "name", None)
+        if sid is None or not name:
+            continue
+        # 1 png, 2 apng, 3 lottie, 4 gif.  A lottie sticker is JSON rather
+        # than a picture, so it is left out instead of saved as a broken file.
+        try:
+            fmt = int(getattr(getattr(sticker, "format", None), "value", 1) or 1)
+        except (TypeError, ValueError):
+            fmt = 1
+        if fmt == 3:
+            continue
+        ext = "gif" if fmt == 4 else "png"
+        out.append({
+            "id": str(sid),
+            "name": str(name),
+            "ext": ext,
+            "url": "https://media.discordapp.net/stickers/{0}.{1}?size=320".format(sid, ext),
+        })
+    out.sort(key=lambda s: s["name"].lower())
+    return out
 
 
 def search_channels(controller, query: str = "", guild_id: str = "",                    limit: int = 120) -> List[dict]:

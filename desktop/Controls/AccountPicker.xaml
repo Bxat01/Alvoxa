@@ -81,15 +81,12 @@
               </Border>
 
               <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="0,0,12,0">
-                <StackPanel Orientation="Horizontal">
-                  <TextBlock Text="{Binding Name}" Style="{StaticResource TRow}" />
-                  <TextBlock Text="{Binding Sub}"
-                             Style="{StaticResource TCap}"
-                             Margin="7,3,0,0" />
-                </StackPanel>
-                <TextBlock Text="{Binding Detail}"
+                <TextBlock Text="{Binding Name}" Style="{StaticResource TRow}"
+                           TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+                <TextBlock Text="{Binding SubLine}"
                            Foreground="{Binding DetailBrush}"
                            Style="{StaticResource TCap}"
+                           TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
                            Margin="0,3,0,0" />
               </StackPanel>
 

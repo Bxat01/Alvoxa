@@ -99,6 +99,35 @@ namespace Alvoxa
             }
         }
 
+        // Quick access: the four pages people reach for most often.
+        private void OnQuickJoin(object sender, RoutedEventArgs e)
+        {
+            Go("Join Server");
+        }
+
+        private void OnQuickChat(object sender, RoutedEventArgs e)
+        {
+            Go("Mini Discord");
+        }
+
+        private void OnQuickVoice(object sender, RoutedEventArgs e)
+        {
+            Go("Voice");
+        }
+
+        private void OnQuickCopy(object sender, RoutedEventArgs e)
+        {
+            Go("Copy Me");
+        }
+
+        private static void Go(string page)
+        {
+            if (Ui.Shell != null)
+            {
+                Ui.Shell.ShowPage(page);
+            }
+        }
+
         private static string ShortPath(string path)
         {
             if (string.IsNullOrEmpty(path))

@@ -165,7 +165,7 @@ namespace Alvoxa
             var account = Account();
             var error = account == null ? "" : account.Error;
 
-            // "joining voiceÃ¢â‚¬Â¦" is progress, not a problem: it belongs in the
+            // "joining voice…" is progress, not a problem: it belongs in the
             // account row, not in a warning box.
             if (error.Length == 0 || error.StartsWith("joining voice"))
             {
@@ -173,7 +173,7 @@ namespace Alvoxa
                 AccountNoticeText.Text = "";
                 return;
             }
-            AccountNoticeText.Text = account.Name + "  Ã‚Â·  " + error;
+            AccountNoticeText.Text = Shown(account) + "  ·  " + error;
             AccountNotice.Visibility = Visibility.Visible;
         }
 
@@ -262,14 +262,14 @@ namespace Alvoxa
                 return;
             }
 
-            AccountLabel.Text = account.Name;
+            AccountLabel.Text = Shown(account);
             Subtitle.Text = account.LoggedIn
-                ? "Reading and writing as " + account.Name + "."
-                : "Reading as " + account.Name + " - it is not connected, so nothing will load.";
+                ? "Reading and writing as " + Shown(account) + "."
+                : "Reading as " + Shown(account) + " - it is not connected, so nothing will load.";
 
             // The strip at the bottom of the channel list, so the account this
             // page is acting as is never a guess.
-            var label = account.Name.Length > 0 ? account.Name : account.Id;
+            var label = Shown(account);
             SelfName.Text = label;
             SelfInitial.Text = Initials.Of(label);
             SelfAvatarHost.Background = RowSync.Avatar(label);
@@ -338,7 +338,7 @@ namespace Alvoxa
             }
 
             _channelsBusy = true;
-            ChannelHint.Text = "Reading the channelsÃ¢â‚¬Â¦";
+            ChannelHint.Text = "Reading the channels…";
             ChannelHint.Visibility = Visibility.Visible;
 
             try
@@ -436,7 +436,7 @@ namespace Alvoxa
             SendNote.Visibility = Visibility.Collapsed;
         }
 
-        /// <summary>"ana, sam Ã‚Â· 2 more" - who is already in a voice channel.</summary>
+        /// <summary>"ana, sam · 2 more" - who is already in a voice channel.</summary>
         private static string VoicePreview(List<object> preview)
         {
             if (preview == null || preview.Count == 0)
@@ -528,7 +528,7 @@ namespace Alvoxa
                 ChannelHint.Text = _guildId.Length == 0
                     ? "Pick a server on the left."
                     : _channelsBusy
-                        ? "Reading the channelsÃ¢â‚¬Â¦"
+                        ? "Reading the channels…"
                         : "This server has no channels this account can see.";
                 ChannelHint.Visibility = Visibility.Visible;
             }
@@ -612,7 +612,7 @@ namespace Alvoxa
             List<ChatMessageState> cached;
             if (_cache.TryGetValue(row.Id, out cached))
             {
-                MessagesHint.Text = "Opening " + row.Name + "Ã¢â‚¬Â¦";
+                MessagesHint.Text = "Opening " + row.Name + "…";
                 MessagesHint.Visibility = Visibility.Visible;
                 PaintCached(cached);
             }
@@ -662,7 +662,7 @@ namespace Alvoxa
 
             VoicePanel.Visibility = Visibility.Visible;
             VoiceTitle.Text = channel.Name;
-            VoiceSubtitle.Text = "Reading who is insideÃ¢â‚¬Â¦";
+            VoiceSubtitle.Text = "Reading who is inside…";
             VoicePanelHint.Text = "";
             _voiceMembers.Clear();
 
@@ -718,7 +718,22 @@ namespace Alvoxa
             {
                 return "the picked account";
             }
-            return account.Name.Length > 0 ? account.Name : account.Id;
+            return Shown(account);
+        }
+
+        /// <summary>
+        /// What to call an account on screen: the Discord username once the
+        /// account has connected, and the label it was saved with until then.
+        /// </summary>
+        private static string Shown(AccountState account)
+        {
+            var tag = (account.Tag ?? "").Trim();
+            if (tag.Length > 0)
+            {
+                return tag;
+            }
+            var name = (account.Name ?? "").Trim();
+            return name.Length > 0 ? name : account.Id;
         }
 
         private void HideVoicePanel()
@@ -777,8 +792,8 @@ namespace Alvoxa
             if (reply != null)
             {
                 VoicePanelHint.Text = Json.Get(reply, "message",
-                                               "Sending " + AccountName() + " into " + row.Name + "Ã¢â‚¬Â¦");
-                Ui.Tell(Json.Get(reply, "message", "Sending the account into voiceÃ¢â‚¬Â¦"));
+                                               "Sending " + AccountName() + " into " + row.Name + "…");
+                Ui.Tell(Json.Get(reply, "message", "Sending the account into voice…"));
             }
         }
 
@@ -844,7 +859,7 @@ namespace Alvoxa
                 : "In voice";
 
             var bits = new List<string>();
-            bits.Add("as " + account.Name);
+            bits.Add("as " + Shown(account));
             if (account.VoiceMembers > 0)
             {
                 bits.Add(account.VoiceMembers + " in the channel");
@@ -861,7 +876,7 @@ namespace Alvoxa
             {
                 bits.Add("playing");
             }
-            VoiceNote.Text = string.Join("  Ã‚Â·  ", bits.ToArray());
+            VoiceNote.Text = string.Join("  ·  ", bits.ToArray());
 
             VoiceMuteButton.Content = account.SelfMute ? "Unmute" : "Mute";
             VoiceDeafButton.Content = account.SelfDeaf ? "Undeafen" : "Deafen";
@@ -980,7 +995,7 @@ namespace Alvoxa
                 MessagesHint.Text = chat.Error.Length > 0
                     ? chat.Error
                     : chat.Loading
-                        ? "Reading the channelÃ¢â‚¬Â¦"
+                        ? "Reading the channel…"
                         : "Nothing has been said here yet.";
             }
 
@@ -1014,7 +1029,7 @@ namespace Alvoxa
 
             ComposerBox.Placeholder = selectedChannel && !_canSend
                 ? "No permission to write in this channel"
-                : "Write a messageÃ¢â‚¬Â¦";
+                : "Write a message…";
 
             PaintSendNote();
         }
@@ -1243,7 +1258,7 @@ namespace Alvoxa
                 return;
             }
 
-            var preview = row.Body.Length > 90 ? row.Body.Substring(0, 90) + "Ã¢â‚¬Â¦" : row.Body;
+            var preview = row.Body.Length > 90 ? row.Body.Substring(0, 90) + "…" : row.Body;
             if (!Ui.Ask("Delete message", "Delete \"" + preview + "\"? This cannot be undone.",
                         "Delete", "Keep it"))
             {
