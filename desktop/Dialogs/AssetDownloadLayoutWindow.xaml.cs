@@ -7,6 +7,14 @@ namespace Alvoxa
 {
     public partial class AssetDownloadLayoutWindow : Window
     {
+        /// <summary>
+        /// False while the XAML is still being read.  A RadioButton with
+        /// IsChecked="True" raises Checked during that read, before the
+        /// named cards below it exist, so the handler has to keep quiet
+        /// until the whole window is built.
+        /// </summary>
+        private bool _ready;
+
         public string SelectedLayout { get; private set; }
         public bool RememberForWeek { get { return RememberChoice.IsChecked == true; } }
 
@@ -16,6 +24,7 @@ namespace Alvoxa
             SelectedLayout = initialLayout == AssetDownloadPreferences.Combined
                 ? AssetDownloadPreferences.Combined
                 : AssetDownloadPreferences.PerServer;
+            _ready = true;
             UpdateSelection();
             KeyDown += OnKeyDown;
         }
@@ -65,12 +74,23 @@ namespace Alvoxa
 
         private void Choose(string layout)
         {
+            if (!_ready)
+            {
+                // The window is still being read; the constructor sets the
+                // real choice once every named part exists.
+                return;
+            }
             SelectedLayout = layout;
             UpdateSelection();
         }
 
         private void UpdateSelection()
         {
+            if (ServerLayoutRadio == null || CombinedLayoutRadio == null ||
+                ServerLayoutCard == null || CombinedLayoutCard == null)
+            {
+                return;
+            }
             var perServer = SelectedLayout == AssetDownloadPreferences.PerServer;
             ServerLayoutRadio.IsChecked = perServer;
             CombinedLayoutRadio.IsChecked = !perServer;
