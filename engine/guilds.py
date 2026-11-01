@@ -335,7 +335,7 @@ def upload_asset(controller, acc_id: str, guild_id: str, source: str,
             raise EngineError("Only Discord CDN asset links can be cloned.",
                               "bad_input")
         request = urllib.request.Request(
-            source, headers={"User-Agent": "Alvoxa/0.0.7"})
+            source, headers={"User-Agent": "Alvoxa/0.0.8"})
         try:
             with urllib.request.urlopen(request, timeout=30) as response:
                 data = response.read(8 * 1024 * 1024 + 1)
