@@ -81,6 +81,7 @@ def cmd_hello(engine, args: dict) -> dict:
         "version": state["version"],
         "capabilities": state["capabilities"],
         "accounts_file": state["accounts_file"],
+        "commands": sorted(COMMANDS),
     }
 
 
