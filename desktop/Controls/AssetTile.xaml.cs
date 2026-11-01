@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Threading;
 
 namespace Alvoxa
 {
@@ -12,11 +13,21 @@ namespace Alvoxa
     /// </summary>
     public partial class AssetTile : UserControl
     {
+        private AssetThumbPreview _preview;
+        private DispatcherTimer _animation;
+        private int _frameIndex;
+
         public AssetTile()
         {
             InitializeComponent();
-            DataContextChanged += delegate { LoadPicture(); };
+            DataContextChanged += delegate
+            {
+                StopAnimation();
+                _preview = null;
+                LoadPicture();
+            };
             Loaded += delegate { LoadPicture(); };
+            Unloaded += delegate { StopAnimation(); };
         }
 
         private void LoadPicture()
@@ -34,25 +45,68 @@ namespace Alvoxa
                 return;
             }
 
-            AssetThumbs.Fetch(item.PreviewUrl, delegate(ImageSource image)
+            AssetThumbs.Fetch(item.PreviewUrl, delegate(AssetThumbPreview preview)
             {
                 if (DataContext == item)
                 {
-                    Show(image);
+                    Show(preview);
                 }
             });
         }
 
-        private void Show(ImageSource image)
+        private void Show(AssetThumbPreview preview)
         {
-            if (image == null)
+            _preview = preview;
+            if (preview == null || preview.Frames.Count == 0)
             {
                 Pic.Visibility = Visibility.Collapsed;
                 Fallback.Visibility = Visibility.Visible;
                 return;
             }
-            ImageEffects.Reveal(Pic, image);
+            _frameIndex = 0;
+            ImageEffects.Reveal(Pic, preview.Frames[0]);
             Fallback.Visibility = Visibility.Collapsed;
+            StartAnimation();
+        }
+
+        private void StartAnimation()
+        {
+            StopAnimation();
+            if (!IsLoaded || _preview == null || _preview.Frames.Count < 2)
+            {
+                return;
+            }
+
+            _animation = new DispatcherTimer(DispatcherPriority.Render)
+            {
+                Interval = TimeSpan.FromMilliseconds(_preview.Delays[0])
+            };
+            _animation.Tick += OnAnimationTick;
+            _animation.Start();
+        }
+
+        private void StopAnimation()
+        {
+            if (_animation == null)
+            {
+                return;
+            }
+            _animation.Stop();
+            _animation.Tick -= OnAnimationTick;
+            _animation = null;
+        }
+
+        private void OnAnimationTick(object sender, EventArgs e)
+        {
+            if (_preview == null || _preview.Frames.Count < 2)
+            {
+                StopAnimation();
+                return;
+            }
+
+            _frameIndex = (_frameIndex + 1) % _preview.Frames.Count;
+            Pic.Source = _preview.Frames[_frameIndex];
+            _animation.Interval = TimeSpan.FromMilliseconds(_preview.Delays[_frameIndex]);
         }
 
         private void OnClick(object sender, MouseButtonEventArgs e)
