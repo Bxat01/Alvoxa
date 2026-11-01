@@ -6,7 +6,7 @@
 
 **One window for a pile of Discord accounts — join channels, play audio, and actually hear the room.**
 
-![Version](https://img.shields.io/badge/version-0.0.7-orange)
+![Version](https://img.shields.io/badge/version-0.0.8-orange)
 ![Python](https://img.shields.io/badge/python-3.11%2B-3776AB?logo=python&logoColor=white)
 ![Platform](https://img.shields.io/badge/platform-Windows-0078D4?logo=windows&logoColor=white)
 ![License](https://img.shields.io/badge/license-MIT-3ba55c)
@@ -18,7 +18,7 @@
 
 > ### ⚠️ Beta, and use at your own risk
 >
-> This is **v0.0.7**. It works, but it is early and things break.
+> This is **v0.0.8**. It works, but it is early and things break.
 >
 > Automating a **user** account breaks Discord's Terms of Service. Your account
 > can get rate-limited, suspended or banned, and the ban can land by account,
@@ -183,12 +183,12 @@ start them one at a time. Double-click `Alvoxa.bat` and both come up together.
 Run `installer\build.bat` to create three distributable files in
 `installer\dist`:
 
-- `Alvoxa-Setup-Online-v0.0.7.exe` is the standard installer. It installs the
+- `Alvoxa-Setup-Online-v0.0.8.exe` is the standard installer. It installs the
   shared WebView2 runtime from Microsoft's online bootstrapper when needed.
-- `Alvoxa-Setup-Offline-v0.0.7.exe` is the installer for machines without
+- `Alvoxa-Setup-Offline-v0.0.8.exe` is the installer for machines without
   internet. It uses the WebView2 runtime that Windows already ships with, and
   makes no network calls of its own.
-- `Alvoxa-Portable-v0.0.7.exe` is one compressed, self-extracting file with the
+- `Alvoxa-Portable-v0.0.8.exe` is one compressed, self-extracting file with the
   app and the bundled engine. It does not install Alvoxa and never writes next
   to itself: everything is unpacked to `%LOCALAPPDATA%\Alvoxa\runtime`. Alvoxa
   still needs internet to connect to Discord.
