@@ -29,27 +29,6 @@ namespace Alvoxa
         private static readonly Dictionary<string, List<Action<ImageSource>>> Waiting =
             new Dictionary<string, List<Action<ImageSource>>>();
         private static readonly object Gate = new object();
-        private static string _folder;
-
-        private static string Folder()
-        {
-            if (_folder != null)
-            {
-                return _folder;
-            }
-            var root = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-            _folder = Path.Combine(root, "Alvoxa", "media");
-            try
-            {
-                Directory.CreateDirectory(_folder);
-            }
-            catch (Exception)
-            {
-                // A read-only profile is fine: the picture is simply fetched
-                // again next time.
-            }
-            return _folder;
-        }
 
         private static string KeyOf(string url)
         {
@@ -86,21 +65,7 @@ namespace Alvoxa
                 }
             }
 
-            var path = Path.Combine(Folder(), key + ".img");
-            if (!File.Exists(path))
-            {
-                return null;
-            }
-            var image = Decode(ReadAll(path));
-            if (image == null)
-            {
-                return null;
-            }
-            lock (Gate)
-            {
-                Ready[key] = image;
-            }
-            return image;
+            return null;
         }
 
         /// <summary>Ask for a picture; <paramref name="ready"/> gets it, or null.</summary>
@@ -137,55 +102,25 @@ namespace Alvoxa
                 Waiting[key] = new List<Action<ImageSource>> { ready };
             }
 
-            var path = Path.Combine(Folder(), key + ".img");
             Task.Run(delegate
             {
-                var image = Download(url, path);
+                var image = Download(url);
                 Deliver(key, image);
             });
         }
 
-        private static ImageSource Download(string url, string path)
+        private static ImageSource Download(string url)
         {
             try
             {
-                byte[] data;
-                if (File.Exists(path))
+                using (var client = new WebClient())
                 {
-                    data = File.ReadAllBytes(path);
+                    client.Headers["User-Agent"] = "Alvoxa";
+                    var data = client.DownloadData(url);
+                    return data != null && data.LongLength <= MaxBytes
+                        ? Decode(data)
+                        : null;
                 }
-                else
-                {
-                    using (var client = new WebClient())
-                    {
-                        client.Headers["User-Agent"] = "Alvoxa";
-                        data = client.DownloadData(url);
-                    }
-                    if (data != null && data.LongLength <= MaxBytes)
-                    {
-                        try
-                        {
-                            File.WriteAllBytes(path, data);
-                        }
-                        catch (Exception)
-                        {
-                            // Keeping it is optional; showing it is not.
-                        }
-                    }
-                }
-                return Decode(data);
-            }
-            catch (Exception)
-            {
-                return null;
-            }
-        }
-
-        private static byte[] ReadAll(string path)
-        {
-            try
-            {
-                return File.ReadAllBytes(path);
             }
             catch (Exception)
             {

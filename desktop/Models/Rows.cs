@@ -23,12 +23,28 @@ namespace Alvoxa
         private Visibility _badgeVisible = Visibility.Collapsed;
         private string _toggleLabel = "Connect";
         private bool _selected;
+        private string _userId = "";
+        private string _avatarHash = "";
 
         public string Id { get; private set; }
 
-        /// <summary>For the account's own picture, from the two Discord gives.</summary>
-        public string UserId { get; private set; }
-        public string AvatarHash { get; private set; }
+        /// <summary>
+        /// The two pieces Discord gives for an account's own picture.  They
+        /// change when the account connects, so they must raise a change:
+        /// the row itself is reused between snapshots, and a plain property
+        /// would leave the picture hidden forever.
+        /// </summary>
+        public string UserId
+        {
+            get { return _userId; }
+            private set { Set(ref _userId, value ?? ""); }
+        }
+
+        public string AvatarHash
+        {
+            get { return _avatarHash; }
+            private set { Set(ref _avatarHash, value ?? ""); }
+        }
 
         public string Initial
         {

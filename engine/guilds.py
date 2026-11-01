@@ -246,6 +246,176 @@ def _stickers_of(guild) -> List[dict]:
     return out
 
 
+def asset_targets(controller, acc_id: str) -> List[dict]:
+    """Servers this connected account can upload emojis or stickers to."""
+    worker = controller.worker(acc_id)
+    bot = getattr(worker, "bot", None) if worker is not None else None
+    if bot is None:
+        raise EngineError("Connect this account before choosing a server.",
+                          "not_connected")
+
+    out = []
+    for guild in list(getattr(bot, "guilds", []) or []):
+        member = getattr(guild, "me", None)
+        permissions = getattr(member, "guild_permissions", None)
+        can_manage_expressions = _can_manage_assets(member)
+        out.append({
+            "id": str(guild.id),
+            "name": str(getattr(guild, "name", "") or ""),
+            "icon": asset_hash(getattr(guild, "icon", None)),
+            "can_emoji": bool(can_manage_expressions),
+            "can_sticker": bool(can_manage_expressions),
+            "permissions_known": permissions is not None,
+        })
+    return sorted(out, key=lambda item: item["name"].lower())
+
+
+def _can_manage_assets(member):
+    permissions = getattr(member, "guild_permissions", None)
+    if permissions is None:
+        return None
+    return bool(
+        getattr(permissions, "administrator", False)
+        or getattr(permissions, "manage_guild_expressions", False)
+        or getattr(permissions, "manage_emojis_and_stickers", False)
+        or getattr(permissions, "manage_emojis", False))
+
+
+def upload_asset(controller, acc_id: str, guild_id: str, source: str,
+                 kind: str, name: str) -> dict:
+    """Create one emoji or sticker from a chosen local file or Discord CDN URL."""
+    import os
+    import re
+    import urllib.request
+    from urllib.parse import urlparse
+
+    from . import deps
+    from .loop import LOOP
+
+    worker = controller.worker(acc_id)
+    bot = getattr(worker, "bot", None) if worker is not None else None
+    if bot is None:
+        raise EngineError("Connect the selected account first.", "not_connected")
+    try:
+        guild = bot.get_guild(int(guild_id))
+    except (TypeError, ValueError):
+        guild = None
+    if guild is None:
+        raise EngineError("That server is not available to the selected account.",
+                          "not_found")
+
+    safe_name = re.sub(r"[^A-Za-z0-9_]", "_", (name or "").strip()).strip("_")
+    max_name = 30 if kind == "sticker" else 32
+    if kind not in ("emoji", "sticker") or len(safe_name) < 2:
+        raise EngineError("Use a valid emoji or sticker name (at least 2 letters).",
+                          "bad_input")
+    safe_name = safe_name[:max_name]
+
+    # Discord is the only authority on what this account may do.  The cached
+    # member permissions can be stale (a role was just granted, or the member
+    # object predates a restart), so they are shown in the window as a hint
+    # but never used to refuse an upload here.  A real refusal comes back as
+    # 403 from the create call below, with Discord's own wording.
+
+    collection = getattr(guild, "emojis" if kind == "emoji" else "stickers", [])
+    if any(str(getattr(asset, "name", "")).casefold() == safe_name.casefold()
+           for asset in collection):
+        raise EngineError("An asset named '" + safe_name +
+                          "' already exists in this server; it was skipped.",
+                          "already_exists")
+
+    extension = os.path.splitext(urlparse(source).path)[1]
+    if not extension:
+        extension = ".png"
+
+    if source.startswith(("https://", "http://")):
+        parsed = urlparse(source)
+        if parsed.scheme != "https" or parsed.hostname not in (
+                "cdn.discordapp.com", "media.discordapp.net"):
+            raise EngineError("Only Discord CDN asset links can be cloned.",
+                              "bad_input")
+        request = urllib.request.Request(
+            source, headers={"User-Agent": "Alvoxa/0.0.7"})
+        try:
+            with urllib.request.urlopen(request, timeout=30) as response:
+                data = response.read(8 * 1024 * 1024 + 1)
+        except Exception as exc:
+            raise EngineError("Could not read the source image: " + str(exc),
+                              "asset_download_failed")
+    else:
+        path = os.path.abspath(source)
+        if not os.path.isfile(path):
+            raise EngineError("The selected image file no longer exists.",
+                              "not_found")
+        if os.path.getsize(path) > 8 * 1024 * 1024:
+            raise EngineError("The selected image is larger than 8 MB.",
+                              "bad_input")
+        try:
+            with open(path, "rb") as stream:
+                data = stream.read(8 * 1024 * 1024 + 1)
+        except OSError as exc:
+            raise EngineError("Could not read the selected image: " + str(exc),
+                              "asset_read_failed")
+
+    if not data or len(data) > 8 * 1024 * 1024:
+        raise EngineError("The image is empty or larger than 8 MB.",
+                          "bad_input")
+
+    async def create():
+        if kind == "emoji":
+            asset = await guild.create_custom_emoji(name=safe_name, image=data)
+        else:
+            discord = deps.discord
+            if discord is None:
+                raise EngineError("Discord support is unavailable.", "unavailable")
+            import io
+            image_file = discord.File(
+                io.BytesIO(data),
+                filename=safe_name + extension[:8])
+            try:
+                asset = await guild.create_sticker(
+                    name=safe_name,
+                    description="",
+                    emoji="🙂",
+                    file=image_file)
+            finally:
+                image_file.close()
+        return {"id": str(asset.id), "name": str(asset.name)}
+
+    try:
+        return LOOP.run(create(), timeout=60.0)
+    except EngineError:
+        raise
+    except Exception as exc:
+        status = getattr(exc, "status", None)
+        discord_code = getattr(exc, "code", None)
+        detail = getattr(exc, "text", None) or str(exc)
+        if status == 403:
+            raise EngineError("Discord denied this upload (403): " + detail,
+                              "missing_permission")
+        if discord_code in (30008, 30018, 30056, 30039):
+            label = "stickers" if kind == "sticker" else "emojis"
+            raise EngineError("This server has reached its " + label +
+                              " limit. Remove an existing " + label +
+                              " or choose another server.", "asset_limit")
+        if status == 400:
+            raise EngineError("Discord rejected this image: " + detail,
+                              "invalid_asset")
+        if status == 429:
+            raise EngineError("Discord rate-limited the upload. Wait and retry.",
+                              "rate_limited")
+        lowered = detail.lower()
+        if "maximum number" in lowered or "maximum number of" in lowered \
+                or "maximum number of emojis" in lowered \
+                or "maximum number of stickers" in lowered \
+                or "maximum number of expressions" in lowered:
+            label = "stickers" if kind == "sticker" else "emojis"
+            raise EngineError("This server has reached its " + label +
+                              " limit. Remove an existing " + label +
+                              " or choose another server.", "asset_limit")
+        raise EngineError("Upload failed: " + detail, "upload_failed")
+
+
 def search_channels(controller, query: str = "", guild_id: str = "",                    limit: int = 120) -> List[dict]:
     """Find voice channels by name - the server name counts too.
 

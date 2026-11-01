@@ -76,6 +76,7 @@ class AccountWorker:
             pass
         except Exception as exc:
             self.acc.logged_in = False
+            self.acc.note = ""
             self.acc.error = self._friendly_error(exc)
             if self.captcha_finish is not None:
                 self.captcha_finish(self.acc.id, False, self.acc.error)
@@ -137,6 +138,7 @@ class AccountWorker:
         async def on_ready():
             acc.logged_in = True
             self.acc.error = ""
+            self.acc.note = ""
             if self.captcha_finish is not None:
                 self.captcha_finish(acc.id, True, "Discord accepted the response.")
             user = getattr(bot, "user", None)

@@ -52,7 +52,7 @@
                      Style="{StaticResource TCap}"
                      FontWeight="SemiBold"
                      Foreground="{DynamicResource Text2}"
-                     Text="v0.0.6" />
+                     Text="v0.0.7" />
         </Border>
       </StackPanel>
 
@@ -219,6 +219,13 @@
                 <TextBlock Text="&#xE896;" FontFamily="Segoe MDL2 Assets" FontSize="14"
                            Width="24" VerticalAlignment="Center" Foreground="{DynamicResource Text3}" />
                 <TextBlock Text="Copy Me" VerticalAlignment="Center" />
+              </StackPanel>
+            </ListBoxItem>
+            <ListBoxItem>
+              <StackPanel Orientation="Horizontal">
+                <TextBlock Text="&#xE8C8;" FontFamily="Segoe MDL2 Assets" FontSize="14"
+                           Width="24" VerticalAlignment="Center" Foreground="{DynamicResource Text3}" />
+                <TextBlock Text="Paste Me" VerticalAlignment="Center" />
               </StackPanel>
             </ListBoxItem>
           </ListBox>

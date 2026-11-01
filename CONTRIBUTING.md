@@ -4,7 +4,7 @@ Thanks for taking a look. Alvoxa is a small project, so the process is short and
 informal — there is no CLA to sign and no committee to convince. If something here is
 unclear, open an issue and ask.
 
-Alvoxa is at **v0.0.6**, so expect missing pieces and the occasional crash.
+Alvoxa is at **v0.0.7**, so expect missing pieces and the occasional crash.
 "Here's what broke and here's the log" is genuinely useful right now.
 
 ## Before you start

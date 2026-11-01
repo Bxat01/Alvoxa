@@ -3,6 +3,33 @@
 Everything that changed from the **first version** of Alvoxa to the one in this
 repo today.
 
+## v0.0.7
+
+- Copy Me asks how to arrange downloads, can remember that choice for one week,
+  and lets the user clear it from Settings. Downloads now open the selected
+  save folder and show progress for every file.
+- Copy Me counts the whole selection (emojis and stickers, every server), has
+  one button that clears every selection, and numbers duplicate file names
+  instead of silently skipping one of them.
+- Clone and Paste Me treat "that file is already in the server" as skipped
+  rather than failed, and report Discord's own wording for real refusals and
+  asset limits.
+- **Captcha now follows a retry.** When Discord rejects an answer and asks
+  again, the new challenge replaces the dead one instead of the window staying
+  on something that can no longer be solved. reCAPTCHA and invisible challenges
+  are handled too, and the page is rendered on the origin Discord's site keys
+  expect.
+- Emoji and sticker previews request smaller Discord CDN images when possible,
+  keeping the full-size source URL for downloads.
+- Asset uploads recognize Administrator access and no longer block a real
+  upload when the engine cannot read the member's permission data.
+- In a channel the account cannot write to, the emoji chooser and upload button
+  are hidden with the composer, and the box says why it is quiet.
+- Dashboard quick access is grouped into Accounts & servers, Voice & chat, and
+  Assets.
+- Bump the packaged runtime version so installs cannot reuse the stale 0.0.6
+  engine that lacks recent asset commands.
+
 ## v0.0.6
 
 - **The production-only "accounts do not connect" bug is fixed.** The engine

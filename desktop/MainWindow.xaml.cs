@@ -53,6 +53,7 @@ namespace Alvoxa
             _views.Add(new RoutingView());
             _views.Add(new ReactionsView());
             _views.Add(new CopyMeView());
+            _views.Add(new PasteMeView());
 
             Ui.Shell = this;
 
@@ -366,13 +367,26 @@ namespace Alvoxa
             var panel = item.Content as Panel;
             if (panel != null)
             {
+                string label = null;
                 foreach (var child in panel.Children)
                 {
                     var text = child as TextBlock;
-                    if (text != null)
+                    if (text == null)
                     {
-                        return text.Text;
+                        continue;
                     }
+                    // The first TextBlock is the icon glyph; the label is the
+                    // plain one after it.
+                    if (text.FontFamily != null &&
+                        text.FontFamily.Source.IndexOf("MDL2", StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        continue;
+                    }
+                    label = text.Text;
+                }
+                if (label != null)
+                {
+                    return label;
                 }
             }
             return Convert.ToString(item.Content);

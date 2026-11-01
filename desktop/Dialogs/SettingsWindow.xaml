@@ -95,7 +95,7 @@
                ======================================================== -->
           <TextBlock Text="Files" Style="{StaticResource TSection}" Margin="0,22,0,0" />
           <TextBlock Style="{StaticResource TBody}" Margin="0,4,0,12"
-                     Text="Nothing here is uploaded anywhere. Tokens stay on this machine." />
+                     Text="Tokens stay on this machine. Displayed images come from their source and are not saved to disk." />
 
           <Border Style="{StaticResource Card}">
             <StackPanel>
@@ -114,25 +114,16 @@
                 <Button Content="Open the log" Style="{StaticResource Btn}"
                         Padding="14,0" Margin="8,0,0,0" Click="OnOpenLog" />
               </StackPanel>
-            </StackPanel>
-          </Border>
 
-          <!-- ========================================================
-               Cache
-               ======================================================== -->
-          <TextBlock Text="Cache" Style="{StaticResource TSection}" Margin="0,22,0,0" />
-          <TextBlock Style="{StaticResource TBody}" Margin="0,4,0,12"
-                     Text="Emoji and sticker pictures are kept on this machine so they draw instantly next time. Clearing them only costs a download." />
-
-          <Border Style="{StaticResource Card}">
-            <StackPanel>
-              <TextBlock x:Name="CacheLine" Style="{StaticResource TBody}" TextWrapping="Wrap" />
-              <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
-                <Button Content="Open the cache" Style="{StaticResource Btn}"
-                        Padding="14,0" Click="OnOpenCache" />
-                <Button Content="Clear the cache" Style="{StaticResource BtnDanger}"
-                        Padding="14,0" Margin="8,0,0,0" Click="OnClearCache" />
-              </StackPanel>
+              <TextBlock Text="Copy Me download layout" Style="{StaticResource TRow}"
+                         FontWeight="SemiBold" Margin="0,18,0,0" />
+              <TextBlock x:Name="DownloadLayoutHint" Style="{StaticResource TCap}"
+                         Margin="0,4,0,0" TextWrapping="Wrap" />
+              <Button x:Name="ResetDownloadLayoutButton"
+                      Content="Ask me again next time"
+                      Style="{StaticResource Btn}" Padding="14,0"
+                      HorizontalAlignment="Left" Margin="0,10,0,0"
+                      Click="OnResetDownloadLayout" />
             </StackPanel>
           </Border>
 

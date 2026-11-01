@@ -6,11 +6,7 @@ using System.Windows.Media;
 
 namespace Alvoxa
 {
-    /// <summary>
-    /// The landing page: four numbers, the beta warning, what the machine
-    /// has, and the engine's own log so a failure is visible instead of
-    /// silent.
-    /// </summary>
+    /// <summary>The landing page with account status and shortcuts to common tasks.</summary>
     public partial class DashboardView : UserControl, IPage
     {
         private readonly List<string> _pending = new List<string>();
@@ -99,7 +95,11 @@ namespace Alvoxa
             }
         }
 
-        // Quick access: the four pages people reach for most often.
+        private void OnQuickAccounts(object sender, RoutedEventArgs e)
+        {
+            Go("Accounts");
+        }
+
         private void OnQuickJoin(object sender, RoutedEventArgs e)
         {
             Go("Join Server");
@@ -115,9 +115,29 @@ namespace Alvoxa
             Go("Voice");
         }
 
+        private void OnQuickListen(object sender, RoutedEventArgs e)
+        {
+            Go("Live Listen");
+        }
+
+        private void OnQuickReactions(object sender, RoutedEventArgs e)
+        {
+            Go("Reactions");
+        }
+
         private void OnQuickCopy(object sender, RoutedEventArgs e)
         {
             Go("Copy Me");
+        }
+
+        private void OnQuickPaste(object sender, RoutedEventArgs e)
+        {
+            Go("Paste Me");
+        }
+
+        private void OnQuickRouting(object sender, RoutedEventArgs e)
+        {
+            Go("Routing");
         }
 
         private static void Go(string page)

@@ -138,7 +138,7 @@ class Speaker:
     """A small blocking streaming player built on ``winmm`` waveOut."""
 
     def __init__(self, rate: int = 48000, channels: int = 2,
-                 frame_bytes: int = 3840, buffers: int = 10) -> None:
+                 frame_bytes: int = 3840, buffers: int = 8) -> None:
         self.rate = rate
         self.channels = channels
         self.frame_bytes = frame_bytes
@@ -223,9 +223,9 @@ class Speaker:
             if not self._free:
                 self._reap()
             waited = 0.0
-            while not self._free and waited < 0.25:
-                time.sleep(0.002)
-                waited += 0.002
+            while not self._free and waited < 0.040:
+                time.sleep(0.001)
+                waited += 0.001
                 self._reap()
             if not self._free:
                 return
@@ -338,8 +338,8 @@ class VoiceListener:
         # same way Discord lights up whoever is talking.
         self._active: Dict[str, float] = {}
         self._t0: Optional[float] = None
-        self._delay_slots = 4           # ~80 ms jitter buffer
-        self._speaker = Speaker()
+        self._delay_slots = 3           # ~60 ms jitter buffer
+        self._speaker = Speaker(buffers=8)
         self.speaker_ok = False
         self.speaker_error = ""
         self._peak = 0                  # recent audio level (0..32767)
@@ -798,7 +798,11 @@ class VoiceListener:
         for frame in frames:
             n = min(length, len(frame))
             for i in range(n):
-                out[i] = _clamp(out[i] + frame[i])
+                mixed = out[i] + frame[i]
+                magnitude = abs(mixed)
+                if magnitude > 28000:
+                    magnitude = 28000 + (magnitude - 28000) // 4
+                out[i] = -magnitude if mixed < 0 else magnitude
         return out.tobytes()
 
     def _mix_loop(self) -> None:

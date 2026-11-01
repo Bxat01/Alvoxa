@@ -9,7 +9,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 BUILD = Path(__file__).resolve().parent / "build"
-DESKTOP = ROOT / "desktop" / "bin" / "Release"
+DESKTOP = Path(os.environ.get(
+    "ALVOXA_DESKTOP_OUTPUT", str(ROOT / "desktop" / "bin" / "Release")
+)).resolve()
 ENGINE = BUILD / "engine" / "AlvoxaEngine.exe"
 PAYLOAD = BUILD / "payload.zip"
 ONLINE_STAGE = BUILD / "stage-online"

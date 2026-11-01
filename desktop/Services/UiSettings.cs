@@ -69,6 +69,19 @@ namespace Alvoxa
             Save();
         }
 
+        public static void Remove(string key)
+        {
+            Ensure();
+            lock (Gate)
+            {
+                if (!_values.Remove(key))
+                {
+                    return;
+                }
+            }
+            Save();
+        }
+
         private static void Ensure()
         {
             if (_values == null)

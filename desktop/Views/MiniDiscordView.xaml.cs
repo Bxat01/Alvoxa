@@ -44,6 +44,10 @@ namespace Alvoxa
         private string _editing = "";
 
         private bool _channelsBusy;
+        private int _channelsLoadVersion;
+        private int _accountSwitchVersion;
+        private int _voiceLoadVersion;
+        private bool _switchingAccount;
         private string _channelTerm = "";
 
         /// <summary>Whether the private channels are being shown.</summary>
@@ -70,10 +74,15 @@ namespace Alvoxa
         {
             InitializeComponent();
 
+            // Private channels are shown by default, with a padlock, because
+            // that is the whole point of the eye button; the choice is kept.
+            _showHidden = UiSettings.GetFlag("mini_show_hidden", true);
+
             ServerRail.ItemsSource = _servers;
             Channels.ItemsSource = _channels;
             Messages.ItemsSource = _messages;
             VoiceMembersList.ItemsSource = _voiceMembers;
+            Picker.SelectionChanged += OnAccountPicked;
 
             ChannelFilter.TextChanged += delegate { _channelTerm = ChannelFilter.Text.Trim(); PaintChannels(); };
             ComposerBox.Send += OnComposerSend;
@@ -130,7 +139,12 @@ namespace Alvoxa
             // The page follows the engine: if something else opened a channel,
             // or the account dropped, show what is actually true.
             var chat = state.Chat;
-            if (chat != null && chat.ChannelId.Length > 0)
+            if (chat != null && chat.ChannelId.Length > 0 &&
+                (!_switchingAccount &&
+                 (_accountId.Length == 0 ||
+                 (chat.AccountId == _accountId &&
+                  chat.GuildId == _guildId &&
+                  chat.ChannelId == _channelId))))
             {
                 _accountId = chat.AccountId;
                 _guildId = chat.GuildId;
@@ -150,7 +164,12 @@ namespace Alvoxa
             PaintAccount();
             PaintServers();
             PaintChannels();
-            PaintMessages(chat);
+            PaintMessages(chat != null &&
+                          chat.AccountId == _accountId &&
+                          chat.GuildId == _guildId &&
+                          chat.ChannelId == _channelId
+                ? chat
+                : null);
             PaintVoice();
             PaintNotice();
         }
@@ -220,24 +239,40 @@ namespace Alvoxa
         private async void OnAccountPicked()
         {
             var picked = Picker.SelectedId;
-            if (picked.Length == 0 || picked == _accountId)
+            if (picked == _accountId)
             {
                 PickerPopup.IsOpen = false;
                 return;
             }
 
+            var version = ++_accountSwitchVersion;
+            _switchingAccount = true;
+            ++_channelsLoadVersion;
+            ++_voiceLoadVersion;
+            _channelsBusy = false;
             _accountId = picked;
             _guildId = "";
             _guildName = "";
             _channelId = "";
             _channels.Clear();
+            _messages.Clear();
             _channelTerm = "";
             ChannelFilter.Text = "";
             _servers.Clear();
+            HideVoicePanel();
+            ClearEdit();
+            PaintAccount();
+            PaintChannels();
+            PaintMessages(null);
 
             // Moving account means a different set of servers entirely, and the
             // channel the engine had open belongs to the old one.
             await Ui.Run("chat.unwatch", Json.New(), "could not close the channel");
+            if (version != _accountSwitchVersion || _accountId != picked)
+            {
+                return;
+            }
+            _switchingAccount = false;
             PickerPopup.IsOpen = false;
             PaintAccount();
             PaintServers();
@@ -305,7 +340,7 @@ namespace Alvoxa
             ServerName.Text = _guildName.Length > 0 ? _guildName : "No server picked";
         }
 
-        private void OnServer(object sender, MouseButtonEventArgs e)
+        private async void OnServer(object sender, MouseButtonEventArgs e)
         {
             var row = RowOf<GuildTileRow>(sender);
             if (row == null)
@@ -313,8 +348,15 @@ namespace Alvoxa
                 return;
             }
 
+            var version = ++_channelsLoadVersion;
+            ++_voiceLoadVersion;
+            _channelsBusy = false;
             _guildId = row.Id;
             _guildName = row.Name;
+            foreach (var server in _servers)
+            {
+                server.Selected = server.Id == _guildId;
+            }
             var account = Account();
             ComposerBox.SetEmojiSource(account == null ? "" : account.Id, _guildId);
             ServerName.Text = _guildName;
@@ -324,19 +366,30 @@ namespace Alvoxa
             _channelTerm = "";
             ChannelFilter.Text = "";
             _channels.Clear();
+            _messages.Clear();
+            ClearEdit();
             HideVoicePanel();
             PaintAccount();
             PaintChannels();
-            LoadChannels();
+            PaintMessages(null);
+
+            await Ui.Run("chat.unwatch", Json.New(), "could not close the channel");
+            if (version == _channelsLoadVersion && _guildId == row.Id)
+            {
+                LoadChannels();
+            }
         }
 
         private async void LoadChannels()
         {
-            if (_accountId.Length == 0 || _guildId.Length == 0 || _channelsBusy)
+            if (_accountId.Length == 0 || _guildId.Length == 0)
             {
                 return;
             }
 
+            var version = ++_channelsLoadVersion;
+            var accountId = _accountId;
+            var guildId = _guildId;
             _channelsBusy = true;
             ChannelHint.Text = "Reading the channels…";
             ChannelHint.Visibility = Visibility.Visible;
@@ -344,7 +397,12 @@ namespace Alvoxa
             try
             {
                 var reply = await App.Client.Send("chat.channels",
-                    Json.New(new object[] { "id", _accountId, "guild_id", _guildId }));
+                    Json.New(new object[] { "id", accountId, "guild_id", guildId }));
+                if (version != _channelsLoadVersion ||
+                    accountId != _accountId || guildId != _guildId)
+                {
+                    return;
+                }
 
                 var items = Json.Arr(Json.Obj(reply), "channels");
                 var fresh = new List<ChannelRow>();
@@ -417,19 +475,35 @@ namespace Alvoxa
             }
             catch (EngineException ex)
             {
-                ChannelHint.Text = ex.Message;
-                ChannelHint.Visibility = Visibility.Visible;
+                if (version == _channelsLoadVersion &&
+                    accountId == _accountId && guildId == _guildId)
+                {
+                    ChannelHint.Text = ex.Message;
+                    ChannelHint.Visibility = Visibility.Visible;
+                }
             }
-            catch (Exception)
+            catch (Exception ex)
             {
-                ChannelHint.Text = "Could not read the channels.";
-                ChannelHint.Visibility = Visibility.Visible;
+                if (version == _channelsLoadVersion &&
+                    accountId == _accountId && guildId == _guildId)
+                {
+                    ChannelHint.Text = "Could not read the channels: " + ex.Message;
+                    ChannelHint.Visibility = Visibility.Visible;
+                }
             }
             finally
             {
-                _channelsBusy = false;
+                if (version == _channelsLoadVersion)
+                {
+                    _channelsBusy = false;
+                }
             }
 
+            if (version != _channelsLoadVersion ||
+                accountId != _accountId || guildId != _guildId)
+            {
+                return;
+            }
             var account = Account();
             ComposerBox.SetEmojiSource(account == null ? "" : account.Id, _guildId);
             ComposerBox.CloseEmoji();
@@ -548,6 +622,7 @@ namespace Alvoxa
         private void OnToggleHidden(object sender, RoutedEventArgs e)
         {
             _showHidden = !_showHidden;
+            UiSettings.Set("mini_show_hidden", _showHidden);
             PaintChannels();
             Ui.Tell(_showHidden
                 ? "Showing the hidden and private channels."
@@ -610,7 +685,8 @@ namespace Alvoxa
             // answer replaces it as soon as it lands, so the channel opens
             // rather than thinking about it first.
             List<ChatMessageState> cached;
-            if (_cache.TryGetValue(row.Id, out cached))
+            var cacheKey = MessageCacheKey(_accountId, _guildId, row.Id);
+            if (_cache.TryGetValue(cacheKey, out cached))
             {
                 MessagesHint.Text = "Opening " + row.Name + "…";
                 MessagesHint.Visibility = Visibility.Visible;
@@ -645,6 +721,11 @@ namespace Alvoxa
             RowSync.Apply(_messages, fresh, row => row.Id, (current, next) => current.Absorb(next));
         }
 
+        private static string MessageCacheKey(string accountId, string guildId, string channelId)
+        {
+            return accountId + "/" + guildId + "/" + channelId;
+        }
+
         // -- voice -------------------------------------------------------
 
         /// <summary>
@@ -659,6 +740,9 @@ namespace Alvoxa
             {
                 return;
             }
+            var version = ++_voiceLoadVersion;
+            var accountId = _accountId;
+            var guildId = _guildId;
 
             VoicePanel.Visibility = Visibility.Visible;
             VoiceTitle.Text = channel.Name;
@@ -670,10 +754,16 @@ namespace Alvoxa
             {
                 var reply = await App.Client.Send("voice.members", Json.New(new object[]
                 {
-                    "id", _accountId,
-                    "guild_id", _guildId,
+                    "id", accountId,
+                    "guild_id", guildId,
                     "channel_id", channel.Id
                 }));
+                if (version != _voiceLoadVersion ||
+                    accountId != _accountId || guildId != _guildId ||
+                    !ReferenceEquals(channel, _voiceChannel))
+                {
+                    return;
+                }
 
                 var members = Json.Arr(Json.Obj(reply), "members");
                 _voiceMembers.Clear();
@@ -699,13 +789,23 @@ namespace Alvoxa
             }
             catch (EngineException ex)
             {
-                VoiceSubtitle.Text = ex.Message;
+                if (version == _voiceLoadVersion)
+                {
+                    VoiceSubtitle.Text = ex.Message;
+                }
             }
-            catch (Exception)
+            catch (Exception ex)
             {
-                VoiceSubtitle.Text = "Could not read who is in this channel.";
+                if (version == _voiceLoadVersion)
+                {
+                    VoiceSubtitle.Text = "Could not read who is in this channel: " + ex.Message;
+                }
             }
 
+            if (version != _voiceLoadVersion)
+            {
+                return;
+            }
             VoicePanelHint.Text = _accountId.Length == 0
                 ? "Pick an account first."
                 : "Joining sends " + AccountName() + " into this channel.";
@@ -966,7 +1066,7 @@ namespace Alvoxa
             // at once instead of starting over.
             if (chat.Messages.Count > 0)
             {
-                _cache[chat.ChannelId] = chat.Messages;
+                _cache[MessageCacheKey(chat.AccountId, chat.GuildId, chat.ChannelId)] = chat.Messages;
             }
 
             if (chat.Error.Length > 0)

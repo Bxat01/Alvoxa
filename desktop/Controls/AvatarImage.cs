@@ -105,20 +105,23 @@ namespace Alvoxa
             var known = AvatarImages.Cached(id, Hash, guild);
             if (known != null)
             {
-                Source = known;
-                Visibility = Visibility.Visible;
+                ImageEffects.Reveal(this, known);
                 return;
             }
 
+            var hash = Hash;
             Visibility = Visibility.Hidden;
-            AvatarImages.Fetch(id, Hash, guild, delegate(ImageSource source)
+            AvatarImages.Fetch(id, hash, guild, delegate(ImageSource source)
             {
+                if (id != UserId || hash != Hash || guild != Guild)
+                {
+                    return;
+                }
                 if (source == null)
                 {
                     return;
                 }
-                Source = source;
-                Visibility = Visibility.Visible;
+                ImageEffects.Reveal(this, source);
             });
         }
     }

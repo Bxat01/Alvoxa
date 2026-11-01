@@ -110,7 +110,10 @@ def cmd_accounts_add(engine, args: dict) -> dict:
                           "bad_token")
     acc = engine.controller.add_account(_str(args, "name"), token,
                                         connect=_flag(args, "connect", True))
-    return {"id": acc.id, "message": f"Added {acc.name}."}
+    message = f"Added {acc.name}."
+    if _flag(args, "connect", True):
+        message += " Connecting now."
+    return {"id": acc.id, "message": message}
 
 
 def cmd_accounts_update(engine, args: dict) -> dict:
@@ -371,6 +374,20 @@ def cmd_guilds_assets(engine, args: dict) -> dict:
                                           _str(args, "guild_id"))}
 
 
+def cmd_guilds_asset_targets(engine, args: dict) -> dict:
+    return {"guilds": guilds.asset_targets(engine.controller, _need_id(args))}
+
+
+def cmd_guilds_asset_upload(engine, args: dict) -> dict:
+    return guilds.upload_asset(
+        engine.controller,
+        _need_id(args),
+        _str(args, "guild_id"),
+        _str(args, "source"),
+        _str(args, "kind"),
+        _str(args, "name"))
+
+
 # ----------------------------------------------------------------------
 # mini discord
 # ----------------------------------------------------------------------
@@ -536,6 +553,8 @@ COMMANDS = {
     "guilds.of": cmd_guilds_of,
     "guilds.leave": cmd_guilds_leave,
     "guilds.assets": cmd_guilds_assets,
+    "guilds.assetTargets": cmd_guilds_asset_targets,
+    "guilds.assetUpload": cmd_guilds_asset_upload,
 
     "chat.channels": cmd_chat_channels,
     "chat.preview": cmd_chat_preview,

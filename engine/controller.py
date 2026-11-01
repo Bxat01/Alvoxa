@@ -119,6 +119,8 @@ class Controller:
         if acc is None or acc_id in self.workers:
             return
         try:
+            acc.error = ""
+            acc.note = "connecting…"
             worker = AccountWorker(acc, self.on_change, self.captcha_handler,
                                    self.captcha_finish)
             self.workers[acc_id] = worker
@@ -128,9 +130,8 @@ class Controller:
                 except Exception as exc:
                     warn(f"worker hook: {exc}")
             worker.start()
-            acc.error = ""
-            acc.note = ""
         except Exception as exc:
+            acc.note = ""
             acc.error = f"Start failed: {exc}"
             warn(f"start {acc.name}: {exc}")
         self.on_change()
@@ -142,6 +143,7 @@ class Controller:
         acc = self.find(acc_id)
         if acc is not None:
             acc.logged_in = False
+            acc.note = ""
             acc.voice_channel_id = None
             acc.voice_guild_id = None
             acc.voice_channel_name = ""

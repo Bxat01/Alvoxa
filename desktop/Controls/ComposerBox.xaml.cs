@@ -54,8 +54,12 @@ namespace Alvoxa
             get { return Text.Trim().Length == 0; }
         }
 
-        /// <summary>Whether the box takes writing at all - a channel with no
-        /// permission still gets its box, just a quiet one.</summary>
+        /// <summary>
+        /// Whether the box takes writing at all.  A channel with no permission
+        /// still gets its box, just a quiet one: typing, the emoji chooser and
+        /// the upload button all disappear, so nothing offers an action that
+        /// Discord would refuse.
+        /// </summary>
         public bool Writable
         {
             get { return !Box.IsReadOnly; }
@@ -63,6 +67,9 @@ namespace Alvoxa
             {
                 Box.IsReadOnly = !value;
                 Shell.Opacity = value ? 1.0 : 0.6;
+                var tools = value ? Visibility.Visible : Visibility.Collapsed;
+                Emojis.Visibility = tools;
+                AttachButton.Visibility = tools;
             }
         }
 
@@ -100,10 +107,6 @@ namespace Alvoxa
             var custom = EmojiMarkup.IsCustom(insert)
                 ? EmojiMarkup.ParseCustom(insert)
                 : null;
-            if (custom != null)
-            {
-                InsertElement(PictureOf(custom), custom.Text);
-            }
             if (custom != null)
             {
                 InsertElement(PictureOf(custom), custom.Text);
@@ -332,8 +335,7 @@ namespace Alvoxa
             var known = EmojiImages.Cached(piece.Id, piece.Animated);
             if (known != null)
             {
-                picture.Source = known;
-                picture.Visibility = Visibility.Visible;
+                ImageEffects.Reveal(picture, known);
                 fallback.Visibility = Visibility.Collapsed;
             }
             else
@@ -344,8 +346,7 @@ namespace Alvoxa
                     {
                         return;
                     }
-                    picture.Source = source;
-                    picture.Visibility = Visibility.Visible;
+                    ImageEffects.Reveal(picture, source);
                     fallback.Visibility = Visibility.Collapsed;
                 });
             }
@@ -383,8 +384,7 @@ namespace Alvoxa
             var known = EmojiImages.UnicodeCached(sequence);
             if (known != null)
             {
-                picture.Source = known;
-                picture.Visibility = Visibility.Visible;
+                ImageEffects.Reveal(picture, known);
                 fallback.Visibility = Visibility.Collapsed;
             }
             else
@@ -395,8 +395,7 @@ namespace Alvoxa
                     {
                         return;
                     }
-                    picture.Source = source;
-                    picture.Visibility = Visibility.Visible;
+                    ImageEffects.Reveal(picture, source);
                     fallback.Visibility = Visibility.Collapsed;
                 });
             }

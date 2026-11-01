@@ -107,8 +107,7 @@ namespace Alvoxa
             var known = EmojiImages.UnicodeCached(sequence);
             if (known != null)
             {
-                picture.Source = known;
-                picture.Visibility = Visibility.Visible;
+                ImageEffects.Reveal(picture, known);
                 ghost.Visibility = Visibility.Collapsed;
                 return;
             }
@@ -119,8 +118,7 @@ namespace Alvoxa
                 {
                     return;
                 }
-                picture.Source = source;
-                picture.Visibility = Visibility.Visible;
+                ImageEffects.Reveal(picture, source);
                 ghost.Visibility = Visibility.Collapsed;
             });
         }
@@ -171,8 +169,7 @@ namespace Alvoxa
             var known = EmojiImages.Cached(id, animated);
             if (known != null)
             {
-                picture.Source = known;
-                picture.Visibility = Visibility.Visible;
+                ImageEffects.Reveal(picture, known);
                 fallback.Visibility = Visibility.Collapsed;
                 return;
             }
@@ -183,8 +180,7 @@ namespace Alvoxa
                 {
                     return;
                 }
-                picture.Source = source;
-                picture.Visibility = Visibility.Visible;
+                ImageEffects.Reveal(picture, source);
                 fallback.Visibility = Visibility.Collapsed;
             });
         }

@@ -37,7 +37,7 @@
       will show whether Discord accepts your response.
     </div>
     <div id="slot"></div>
-    <div id="state">loading the challenge…</div>
+    <div id="state">loading the challenge...</div>
   </div>
 
 <script>
@@ -75,6 +75,29 @@
   var sitekey = param("sitekey");
   var service = (param("service") || "hcaptcha").toLowerCase();
   var rqdata = param("rqdata");
+  var invisible = param("invisible") === "1";
+
+  // Which script to load, and how to ask that script to draw a challenge.
+  function provider() {
+    if (service === "hcaptcha") {
+      return {
+        src: "https://js.hcaptcha.com/1/api.js?onload=onLoaded&render=explicit",
+        draw: function (options) { return window.hcaptcha.render(document.getElementById("slot"), options); }
+      };
+    }
+    if (service === "recaptcha_enterprise") {
+      return {
+        src: "https://www.google.com/recaptcha/enterprise.js?onload=onLoaded&render=explicit",
+        draw: function (options) { return window.grecaptcha.enterprise.render(document.getElementById("slot"), options); }
+      };
+    }
+    return {
+      src: "https://www.google.com/recaptcha/api.js?onload=onLoaded&render=explicit",
+      draw: function (options) { return window.grecaptcha.render(document.getElementById("slot"), options); }
+    };
+  }
+
+  var chosen = null;
 
   function start() {
     if (!sitekey) {
@@ -82,13 +105,9 @@
       return;
     }
 
-    if (service !== "hcaptcha") {
-      report("failed", "This one needs " + service + ", which the built-in browser cannot show yet.", true);
-      return;
-    }
-
+    chosen = provider();
     var script = document.createElement("script");
-    script.src = "https://js.hcaptcha.com/1/api.js?onload=onLoaded&render=explicit";
+    script.src = chosen.src;
     script.async = true;
     script.defer = true;
     script.onerror = failed;
@@ -97,10 +116,33 @@
 
   window.onLoaded = function () {
     try {
-      var options = { sitekey: sitekey, theme: "dark", callback: token, "expired-callback": expired, "error-callback": failed };
-      if (rqdata) { options.rqdata = rqdata; }
-      window.hcaptcha.render(document.getElementById("slot"), options);
-      report("ready", "Solve the challenge to carry on.");
+      var options = {
+        sitekey: sitekey,
+        theme: "dark",
+        size: invisible ? "invisible" : "normal",
+        callback: token,
+        "expired-callback": expired,
+        "error-callback": failed
+      };
+      // Enterprise hCaptcha needs the request data Discord generated for
+      // this exact challenge; without it the answer is not accepted.
+      if (rqdata && service === "hcaptcha") {
+        options.rqdata = rqdata;
+      }
+      var widgetId = chosen.draw(options);
+      report("ready", invisible
+        ? "Checking..."
+        : "Solve the challenge to carry on.");
+
+      if (invisible) {
+        if (service === "hcaptcha") {
+          window.hcaptcha.execute(widgetId);
+        } else if (window.grecaptcha && window.grecaptcha.enterprise) {
+          window.grecaptcha.enterprise.execute(widgetId);
+        } else if (window.grecaptcha) {
+          window.grecaptcha.execute(widgetId);
+        }
+      }
     } catch (e) {
       report("failed", "The challenge would not start: " + e.message, true);
     }

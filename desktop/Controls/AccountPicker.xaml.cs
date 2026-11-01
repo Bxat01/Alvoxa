@@ -260,6 +260,22 @@ namespace Alvoxa
             Notify();
         }
 
+        /// <summary>
+        /// Tick the first account, for the pages that drive one account and
+        /// would otherwise open with an empty selection and a dead button.
+        /// </summary>
+        public void SelectFirst()
+        {
+            if (SelectedId.Length > 0 || _rows.Count == 0)
+            {
+                return;
+            }
+            _rows[0].Selected = true;
+            _ticked.Add(_rows[0].Id);
+            UpdateCount();
+            Notify();
+        }
+
         private void SelectNone(object sender, RoutedEventArgs e)
         {
             foreach (var row in _rows)

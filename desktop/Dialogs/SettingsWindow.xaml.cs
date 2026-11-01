@@ -24,7 +24,7 @@ namespace Alvoxa
 
             RefreshPaths();
             RefreshEngine();
-            RefreshCache();
+            RefreshDownloadLayout();
             PaintChoice();
         }
 
@@ -81,6 +81,28 @@ namespace Alvoxa
             UiPath.Text = UiSettings.FilePath;
         }
 
+        private void RefreshDownloadLayout()
+        {
+            var expiry = AssetDownloadPreferences.GetExpiryUtc();
+            if (!expiry.HasValue)
+            {
+                DownloadLayoutHint.Text = "No layout is saved. Copy Me will ask on the next download.";
+                ResetDownloadLayoutButton.IsEnabled = false;
+                return;
+            }
+
+            DownloadLayoutHint.Text = "A layout is saved until " +
+                expiry.Value.ToLocalTime().ToString("g") + ".";
+            ResetDownloadLayoutButton.IsEnabled = true;
+        }
+
+        private void OnResetDownloadLayout(object sender, RoutedEventArgs e)
+        {
+            AssetDownloadPreferences.Clear();
+            RefreshDownloadLayout();
+            SavedHint.Text = "Copy Me will ask for a layout next time.";
+        }
+
         private void RefreshEngine()
         {
             var state = App.LastState;
@@ -118,84 +140,6 @@ namespace Alvoxa
         private void OnOpenLog(object sender, RoutedEventArgs e)
         {
             Ui.Open(System.IO.Path.Combine(App.ProjectRoot, "logs"));
-        }
-
-        // -- cache -------------------------------------------------------
-
-        private static string CacheFolder()
-        {
-            return Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "Alvoxa", "emojis");
-        }
-
-        private void RefreshCache()
-        {
-            var folder = CacheFolder();
-            long bytes = 0;
-            var count = 0;
-            try
-            {
-                if (Directory.Exists(folder))
-                {
-                    foreach (var file in Directory.GetFiles(folder))
-                    {
-                        bytes += new FileInfo(file).Length;
-                        count++;
-                    }
-                }
-            }
-            catch (Exception)
-            {
-                // A locked file only makes the number a little low.
-            }
-
-            CacheLine.Text = (count == 0
-                ? "Nothing cached yet."
-                : count + " file" + (count == 1 ? "" : "s") + "  ·  " + SizeText(bytes))
-                + Environment.NewLine + folder;
-        }
-
-        private static string SizeText(long bytes)
-        {
-            if (bytes < 1024)
-            {
-                return bytes + " B";
-            }
-            if (bytes < 1024 * 1024)
-            {
-                return (bytes / 1024) + " KB";
-            }
-            return (bytes / (1024.0 * 1024.0)).ToString("0.0") + " MB";
-        }
-
-        private void OnOpenCache(object sender, RoutedEventArgs e)
-        {
-            var folder = CacheFolder();
-            Directory.CreateDirectory(folder);
-            Ui.Open(folder);
-        }
-
-        private void OnClearCache(object sender, RoutedEventArgs e)
-        {
-            var folder = CacheFolder();
-            try
-            {
-                if (Directory.Exists(folder))
-                {
-                    foreach (var file in Directory.GetFiles(folder))
-                    {
-                        File.Delete(file);
-                    }
-                }
-                EmojiImages.ClearMemory();
-                RefreshCache();
-                SavedHint.Text = "Cache cleared.";
-            }
-            catch (Exception ex)
-            {
-                SavedHint.Text = "Could not clear the cache: " + ex.Message;
-            }
         }
 
         private void OnTitleBar(object sender, MouseButtonEventArgs e)

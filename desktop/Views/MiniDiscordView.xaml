@@ -256,17 +256,25 @@
                                      Foreground="{DynamicResource Text3}" />
 
                           <!-- A padlock, the way Discord marks a channel that
-                               is not open to everyone. -->
-                          <TextBlock Grid.Column="0"
-                                     x:Name="ChannelLock"
-                                     Text="&#x1F512;"
-                                     FontFamily="Segoe UI Emoji, Segoe UI"
-                                     FontSize="10"
-                                     Margin="0,1,0,0"
-                                     HorizontalAlignment="Right"
-                                     VerticalAlignment="Top"
-                                     Visibility="{Binding LockVisible}"
-                                     ToolTip="This channel is private or hidden" />
+                               is not open to everyone.  It sits after the
+                               name so it cannot hide behind the #. -->
+                          <StackPanel Grid.Column="2"
+                                      Orientation="Horizontal"
+                                      VerticalAlignment="Center">
+                            <TextBlock x:Name="ChannelLock"
+                                       Text="&#x1F512;"
+                                       FontFamily="Segoe UI Emoji, Segoe UI"
+                                       FontSize="9"
+                                       Margin="6,0,0,0"
+                                       VerticalAlignment="Center"
+                                       Visibility="{Binding LockVisible}"
+                                       ToolTip="This channel is private or hidden" />
+                            <TextBlock Text="{Binding Members}"
+                                       Visibility="{Binding MembersVisible}"
+                                       Style="{StaticResource TCap}"
+                                       Margin="6,0,0,0"
+                                       VerticalAlignment="Center" />
+                          </StackPanel>
 
                           <local:EmojiText x:Name="ChannelName"
                                            Grid.Column="1"
@@ -275,13 +283,6 @@
                                            VerticalAlignment="Center"
                                            TextTrimming="CharacterEllipsis"
                                            Foreground="{DynamicResource Text2}" />
-
-                          <TextBlock Grid.Column="2"
-                                     Text="{Binding Members}"
-                                     Visibility="{Binding MembersVisible}"
-                                     Style="{StaticResource TCap}"
-                                     Margin="6,0,0,0"
-                                     VerticalAlignment="Center" />
                         </Grid>
                       </Border>
                     </Grid>

@@ -127,9 +127,13 @@ class Engine:
         info(f"imported {len(added)} account(s), skipped "
              f"{len(entries) - len(added)} duplicate(s)")
         self._touch()
+        message = ("Imported " + str(len(added)) + " account(s).")
+        if connect and added:
+            message += " Connecting now."
         return {"added": len(added),
                 "skipped": len(entries) - len(added),
-                "ids": added}
+                "ids": added,
+                "message": message}
 
     def export_accounts(self) -> dict:
         return {"count": len(self.controller.accounts),

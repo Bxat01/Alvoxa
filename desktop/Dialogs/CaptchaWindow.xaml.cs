@@ -23,7 +23,14 @@ namespace Alvoxa
     /// </summary>
     public partial class CaptchaWindow : Window
     {
-        private const string Host = "alvoxa.local";
+        /// <summary>
+        /// The origin the challenge is rendered on.  Discord's site keys are
+        /// registered to discord.com, and both hCaptcha and reCAPTCHA check
+        /// the page's origin before they hand out a token.  Mapping the
+        /// folder under that name gives the page the origin Discord expects
+        /// without loading the real site.
+        /// </summary>
+        private const string Host = "discord.com";
 
         private readonly CaptchaState _request;
         private bool _answered;
@@ -95,7 +102,9 @@ namespace Alvoxa
                 return;
             }
 
-            if (!string.Equals(_request.Service, "hcaptcha", StringComparison.OrdinalIgnoreCase))
+            if (!string.Equals(_request.Service, "hcaptcha", StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(_request.Service, "recaptcha", StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(_request.Service, "recaptcha_enterprise", StringComparison.OrdinalIgnoreCase))
             {
                 ShowFallback("Not supported yet",
                     "This challenge wants " + _request.Service + ", which the embedded " +
@@ -160,7 +169,8 @@ namespace Alvoxa
             var url = "https://" + Host + "/captcha.html"
                       + "?sitekey=" + Uri.EscapeDataString(_request.SiteKey)
                       + "&service=" + Uri.EscapeDataString(_request.Service)
-                      + "&rqdata=" + Uri.EscapeDataString(_request.RqData);
+                      + "&rqdata=" + Uri.EscapeDataString(_request.RqData)
+                      + "&invisible=" + (_request.Invisible ? "1" : "0");
             try
             {
                 Browser.CoreWebView2.Navigate(url);

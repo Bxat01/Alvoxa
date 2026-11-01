@@ -6,7 +6,7 @@
 
 **One window for a pile of Discord accounts — join channels, play audio, and actually hear the room.**
 
-![Version](https://img.shields.io/badge/version-0.0.6-orange)
+![Version](https://img.shields.io/badge/version-0.0.7-orange)
 ![Python](https://img.shields.io/badge/python-3.11%2B-3776AB?logo=python&logoColor=white)
 ![Platform](https://img.shields.io/badge/platform-Windows-0078D4?logo=windows&logoColor=white)
 ![License](https://img.shields.io/badge/license-MIT-3ba55c)
@@ -18,7 +18,7 @@
 
 > ### ⚠️ Beta, and use at your own risk
 >
-> This is **v0.0.6**. It works, but it is early and things break.
+> This is **v0.0.7**. It works, but it is early and things break.
 >
 > Automating a **user** account breaks Discord's Terms of Service. Your account
 > can get rate-limited, suspended or banned, and the ban can land by account,
@@ -107,7 +107,9 @@ mute / record / test-tone buttons.
 - Mini Discord: read a channel and write in it, with Discord's own padlock on
   the channels that are not for everyone, and an eye button that hides or
   reveals the hidden ones. A channel you cannot write in is still listed, marked
-  **read only**.
+  **read only**. Switch accounts from the header; the selected account's
+  servers and channel list replace the previous account's without mixing
+  messages between them.
 - A writing box shaped like Discord's: the emoji chooser and the upload button
   sit inside it, a custom emoji appears as its real picture as you pick it, and
   an upload is measured against the **server's own limit** before it is sent. A
@@ -116,9 +118,19 @@ mute / record / test-tone buttons.
   are fetched once and drawn inline, and `<:name:id>` markup is drawn as the
   real picture. Reactions that are already on a message can be reused with one
   click — which is the only way to send a custom one.
-- Pictures on a message are drawn inline and cached on disk; video and audio
-  open in the system player. A small avatar strip at the bottom of Mini Discord
-  always shows which account you are reading as.
+- Account avatars, emoji, stickers, and message pictures load asynchronously
+  from their source and stay in memory only; they are not saved to disk.
+  **Copy Me** writes files only when you explicitly choose to download them.
+- **Copy Me** previews emoji and stickers from multiple servers, shows the
+  total selected count, downloads exactly the selected items into server
+  folders or one combined folder, or clones them into destination servers.
+- **Paste Me** uploads emoji and sticker files from a chosen folder. Each upload
+  checks the account's permissions and reports Discord's errors and limits.
+  Failed files can be retried; uploads stop for a server when its asset limit
+  is reached, so remaining files are not needlessly retried.
+  Destination servers show their names, icons, and upload permissions.
+- Video and audio attachments open in the system player. A small avatar strip
+  at the bottom of Mini Discord always shows which account you are reading as.
 - Voice, laid out as the question: server, then channel, both searchable, then
   **who is already in the channel** (seen before joining, as the small avatars
   Discord draws under a channel - click one to pick it), then the accounts -
@@ -153,9 +165,10 @@ start them one at a time. Double-click `Alvoxa.bat` and both come up together.
 ## Requirements
 
 - 64-bit Windows 10 version 1903 or later, or Windows 11
-- Python 3.11+ (developed on 3.13)
-- `discord.py-self[voice]` - the launcher installs it for you if it is missing
 - .NET Framework 4.8 or later - included with the supported Windows versions
+- Python 3.11+ and `discord.py-self[voice]` are required only to run from source
+  or build the application. Packaged releases bundle the engine and do not
+  require Python to be installed.
 - Internet access on the first build so the pinned WebView2 SDK and Roslyn
   compiler can be downloaded and hash-verified into `%LOCALAPPDATA%\Alvoxa`.
 - FFmpeg, only for the "play a file" feature. It is found on `PATH`, in
@@ -170,12 +183,12 @@ start them one at a time. Double-click `Alvoxa.bat` and both come up together.
 Run `installer\build.bat` to create three distributable files in
 `installer\dist`:
 
-- `Alvoxa-Setup-Online-v0.0.6.exe` is the standard installer. It installs the
+- `Alvoxa-Setup-Online-v0.0.7.exe` is the standard installer. It installs the
   shared WebView2 runtime from Microsoft's online bootstrapper when needed.
-- `Alvoxa-Setup-Offline-v0.0.6.exe` is the installer for machines without
+- `Alvoxa-Setup-Offline-v0.0.7.exe` is the installer for machines without
   internet. It uses the WebView2 runtime that Windows already ships with, and
   makes no network calls of its own.
-- `Alvoxa-Portable-v0.0.6.exe` is one compressed, self-extracting file with the
+- `Alvoxa-Portable-v0.0.7.exe` is one compressed, self-extracting file with the
   app and the bundled engine. It does not install Alvoxa and never writes next
   to itself: everything is unpacked to `%LOCALAPPDATA%\Alvoxa\runtime`. Alvoxa
   still needs internet to connect to Discord.
@@ -187,7 +200,10 @@ Windows 10 version 1903 or later and Windows 11. The app still requires the
 optional and is needed only to play audio files. Account tokens are encrypted
 with Windows DPAPI and stored, together with the logs, under
 `%LOCALAPPDATA%\Alvoxa`; they are not included in any release. Inno Setup 6.4+
-is required only on the build machine.
+is required only on the build machine. The installer places one `Alvoxa.exe`
+in the selected install folder; that self-contained launcher unpacks the
+bundled application privately under `%LOCALAPPDATA%\Alvoxa\runtime` on first
+run. Users do not need to install Python or manage engine/DLL files.
 
 ## Quick start
 
@@ -228,6 +244,8 @@ binaries need to be committed to the repository.
 | **Reactions** | Tick the accounts, pick a server and a channel (the server list says how many of them are in it), and react from the reactions already on a message - or paste a message link and the message is drawn with its reactions, ready to reuse. |
 | **Mini Discord** | Read a channel and write in it, with the emoji chooser and upload button inside the writing box, locks on private channels, and a button that shows or hides the hidden ones. |
 | **Routing** | Fan the accounts out over different servers and channels; the server list says which ones the ticked accounts are actually in. |
+| **Copy Me** | Preview and select emoji/stickers, download files on request, or clone selected assets to destination servers with the required permissions. |
+| **Paste Me** | Upload emoji/sticker files from a local folder to a server and see per-file progress and errors. |
 
 Live Listen has its own window — the sidebar lists every account that's in a
 voice channel, pick one and hit **Start listening**, and everyone in that

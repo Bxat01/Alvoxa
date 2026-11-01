@@ -281,8 +281,13 @@ class ChatManager:
         if changed:
             self.messages = []
         self._generation += 1
+        generation = self._generation
+        selected_acc_id = self.acc_id
+        selected_guild_id = self.guild_id
+        selected_channel_id = self.channel_id
         self._changed()
-        LOOP.submit(self._load(self._generation))
+        LOOP.submit(self._load(
+            generation, selected_acc_id, selected_guild_id, selected_channel_id))
         info(f"chat watching {self.channel_name or self.channel_id}")
         return self.status()
 
@@ -299,9 +304,10 @@ class ChatManager:
         self._changed()
         return {"message": "Closed."}
 
-    async def _load(self, generation: int) -> None:
-        worker = self.controller.worker(self.acc_id)
-        channel = self._channel(worker)
+    async def _load(self, generation: int, acc_id: str, guild_id: str,
+                    channel_id: str) -> None:
+        worker = self.controller.worker(acc_id)
+        channel = self._channel(worker, guild_id, channel_id)
         if channel is None:
             if generation == self._generation:
                 self.loading = False
@@ -757,17 +763,20 @@ class ChatManager:
         if not self.channel_id:
             raise EngineError("Open a channel first.", "no_channel")
 
-    def _channel(self, worker):
+    def _channel(self, worker, guild_id: Optional[str] = None,
+                 channel_id: Optional[str] = None):
         if worker is None or worker.bot is None:
             return None
+        selected_guild = self.guild_id if guild_id is None else guild_id
+        selected_channel = self.channel_id if channel_id is None else channel_id
         try:
-            guild = worker.bot.get_guild(int(self.guild_id))
+            guild = worker.bot.get_guild(int(selected_guild))
         except (TypeError, ValueError):
             return None
         if guild is None:
             return None
         try:
-            return guild.get_channel(int(self.channel_id))
+            return guild.get_channel(int(selected_channel))
         except (TypeError, ValueError):
             return None
 

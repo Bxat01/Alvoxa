@@ -1,6 +1,6 @@
 #define ProductName "Alvoxa"
-#define ProductVersion "0.0.6"
-#define ProductVersionNumeric "0.0.6.0"
+#define ProductVersion "0.0.7"
+#define ProductVersionNumeric "0.0.7.0"
 #define PublisherName "Alvoxa"
 
 #ifdef Offline
@@ -38,7 +38,7 @@ WizardStyle=modern dark slate includetitlebar
 LicenseFile=..\LICENSE
 InfoBeforeFile=build\SECURITY.txt
 OutputDir=dist
-OutputBaseFilename=Alvoxa-Setup-{#BuildName}-v0.0.6
+OutputBaseFilename=Alvoxa-Setup-{#BuildName}-v0.0.7
 Compression=lzma2/normal
 SolidCompression=yes
 SetupLogging=yes
@@ -60,15 +60,15 @@ Name: "startmenuicon"; Description: "Create a Start menu shortcut"; GroupDescrip
 Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Additional shortcuts:"; Flags: unchecked
 
 [Files]
-Source: "build\{#StageDirectory}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "dist\Alvoxa-Portable-v0.0.7.exe"; DestDir: "{app}"; DestName: "Alvoxa.exe"; Flags: ignoreversion
 #ifdef Offline
 #else
 Source: "build\prerequisites\MicrosoftEdgeWebview2Setup.exe"; DestDir: "{tmp}"; Flags: deleteafterinstall
 #endif
 
 [Icons]
-Name: "{autoprograms}\Alvoxa"; Filename: "{app}\Alvoxa.exe"; WorkingDir: "{app}"; IconFilename: "{app}\Assets\alvoxa.ico"; Tasks: startmenuicon
-Name: "{autodesktop}\Alvoxa"; Filename: "{app}\Alvoxa.exe"; WorkingDir: "{app}"; IconFilename: "{app}\Assets\alvoxa.ico"; Tasks: desktopicon
+Name: "{autoprograms}\Alvoxa"; Filename: "{app}\Alvoxa.exe"; WorkingDir: "{app}"; IconFilename: "{app}\Alvoxa.exe"; Tasks: startmenuicon
+Name: "{autodesktop}\Alvoxa"; Filename: "{app}\Alvoxa.exe"; WorkingDir: "{app}"; IconFilename: "{app}\Alvoxa.exe"; Tasks: desktopicon
 
 [Run]
 #ifdef Offline

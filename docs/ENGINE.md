@@ -89,6 +89,8 @@ is moving, and as a 7 s heartbeat when nothing is.
 | cmd | args |
 | --- | --- |
 | `guilds.list` | — |
+| `guilds.assetTargets` | `id` → servers and emoji/sticker upload permissions |
+| `guilds.assetUpload` | `id`, `guild_id`, `source` (local path or Discord CDN URL), `kind`, `name` |
 | `channels.voice` | `guild_id` |
 | `channels.search` | `query`, `guild_id?`, `limit?` — server name counts too |
 
