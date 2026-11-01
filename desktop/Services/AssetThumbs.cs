@@ -20,10 +20,10 @@ namespace Alvoxa
     {
         private static readonly HttpClient Http = CreateHttp();
         private static readonly SemaphoreSlim Gate = new SemaphoreSlim(6);
-        private static readonly Dictionary<string, ImageSource> Ready =
-            new Dictionary<string, ImageSource>();
-        private static readonly Dictionary<string, List<Action<ImageSource>>> Waiting =
-            new Dictionary<string, List<Action<ImageSource>>>();
+        private static readonly Dictionary<string, AssetThumbPreview> Ready =
+            new Dictionary<string, AssetThumbPreview>();
+        private static readonly Dictionary<string, List<Action<AssetThumbPreview>>> Waiting =
+            new Dictionary<string, List<Action<AssetThumbPreview>>>();
         private static readonly object Lock = new object();
 
         private static HttpClient CreateHttp()
@@ -47,7 +47,7 @@ namespace Alvoxa
             }
         }
 
-        public static ImageSource Cached(string url)
+        public static AssetThumbPreview Cached(string url)
         {
             if (string.IsNullOrEmpty(url))
             {
@@ -56,7 +56,7 @@ namespace Alvoxa
             var key = KeyOf(url);
             lock (Lock)
             {
-                ImageSource found;
+                AssetThumbPreview found;
                 if (Ready.TryGetValue(key, out found))
                 {
                     return found;
@@ -65,7 +65,7 @@ namespace Alvoxa
             return null;
         }
 
-        public static void Fetch(string url, Action<ImageSource> ready)
+        public static void Fetch(string url, Action<AssetThumbPreview> ready)
         {
             if (ready == null)
             {
@@ -80,13 +80,13 @@ namespace Alvoxa
             var key = KeyOf(url);
             lock (Lock)
             {
-                ImageSource found;
+                AssetThumbPreview found;
                 if (Ready.TryGetValue(key, out found))
                 {
                     ready(found);
                     return;
                 }
-                List<Action<ImageSource>> waiting;
+                List<Action<AssetThumbPreview>> waiting;
                 if (Waiting.TryGetValue(key, out waiting))
                 {
                     waiting.Add(ready);
@@ -96,19 +96,19 @@ namespace Alvoxa
 
             lock (Lock)
             {
-                List<Action<ImageSource>> waiting;
+                List<Action<AssetThumbPreview>> waiting;
                 if (Waiting.TryGetValue(key, out waiting))
                 {
                     waiting.Add(ready);
                     return;
                 }
-                Waiting[key] = new List<Action<ImageSource>> { ready };
+                Waiting[key] = new List<Action<AssetThumbPreview>> { ready };
             }
 
             Task.Run(async delegate
             {
                 await Gate.WaitAsync().ConfigureAwait(false);
-                ImageSource image = null;
+                AssetThumbPreview image = null;
                 try
                 {
                     var bytes = await Http.GetByteArrayAsync(url).ConfigureAwait(false);
@@ -127,9 +127,9 @@ namespace Alvoxa
             });
         }
 
-        private static void Deliver(string key, ImageSource image)
+        private static void Deliver(string key, AssetThumbPreview image)
         {
-            List<Action<ImageSource>> waiting;
+            List<Action<AssetThumbPreview>> waiting;
             lock (Lock)
             {
                 waiting = Waiting.ContainsKey(key) ? Waiting[key] : null;
@@ -159,7 +159,7 @@ namespace Alvoxa
             }
         }
 
-        private static ImageSource Decode(byte[] data)
+        private static AssetThumbPreview Decode(byte[] data)
         {
             if (data == null || data.Length == 0)
             {
@@ -167,18 +167,80 @@ namespace Alvoxa
             }
             try
             {
+                if (data.Length >= 6 &&
+                    (Encoding.ASCII.GetString(data, 0, 6) == "GIF87a" ||
+                     Encoding.ASCII.GetString(data, 0, 6) == "GIF89a"))
+                {
+                    var decoder = new GifBitmapDecoder(
+                        new MemoryStream(data),
+                        BitmapCreateOptions.PreservePixelFormat,
+                        BitmapCacheOption.OnLoad);
+                    var frames = new List<ImageSource>();
+                    var delays = new List<int>();
+                    var count = decoder.Frames.Count;
+                    for (var index = 0; index < count; index++)
+                    {
+                        var frame = decoder.Frames[index];
+                        frame.Freeze();
+                        frames.Add(frame);
+                        delays.Add(FrameDelay(frame));
+                    }
+                    return frames.Count == 0 ? null : new AssetThumbPreview(frames, delays);
+                }
+
                 var image = new BitmapImage();
                 image.BeginInit();
                 image.CacheOption = BitmapCacheOption.OnLoad;
+                image.DecodePixelWidth = 64;
                 image.StreamSource = new MemoryStream(data);
                 image.EndInit();
                 image.Freeze();
-                return image;
+                return new AssetThumbPreview(
+                    new List<ImageSource> { image },
+                    new List<int> { 100 });
             }
             catch (Exception)
             {
                 return null;
             }
+        }
+
+        private static int FrameDelay(BitmapFrame frame)
+        {
+            try
+            {
+                var metadata = frame.Metadata as BitmapMetadata;
+                if (metadata != null && metadata.ContainsQuery("/grctlext/Delay"))
+                {
+                    var delay = Convert.ToInt32(metadata.GetQuery("/grctlext/Delay"));
+                    return Math.Max(20, delay * 10);
+                }
+            }
+            catch (ArgumentException)
+            {
+            }
+            catch (InvalidOperationException)
+            {
+            }
+            catch (FormatException)
+            {
+            }
+            catch (InvalidCastException)
+            {
+            }
+            return 100;
+        }
+    }
+
+    public sealed class AssetThumbPreview
+    {
+        public IList<ImageSource> Frames { get; private set; }
+        public IList<int> Delays { get; private set; }
+
+        public AssetThumbPreview(IList<ImageSource> frames, IList<int> delays)
+        {
+            Frames = frames;
+            Delays = delays;
         }
     }
 }
