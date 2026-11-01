@@ -71,7 +71,7 @@ if errorlevel 1 exit /b 1
 echo Building the single-file portable launcher...
 "%MSBUILD%" "%~dp0portable\Alvoxa.Portable.csproj" /p:Configuration=Release /p:CscToolPath="%CSCTOOL%" /p:WebView2PackagePath="%WEBVIEW_PACKAGE%" /nologo /v:m
 if errorlevel 1 exit /b 1
-copy /y "%BUILD%\portable-build\Alvoxa-Portable.exe" "%DIST%\Alvoxa-Portable-v0.0.7.exe" >nul
+copy /y "%BUILD%\portable-build\Alvoxa-Portable.exe" "%DIST%\Alvoxa-Portable-v0.0.8.exe" >nul
 if errorlevel 1 exit /b 1
 
 set "ISCC="
@@ -101,8 +101,8 @@ popd
 if not "%ISCC_RESULT%"=="0" exit /b %ISCC_RESULT%
 
 echo.
-echo   Online installer:  installer\dist\Alvoxa-Setup-Online-v0.0.7.exe
-echo   Offline installer: installer\dist\Alvoxa-Setup-Offline-v0.0.7.exe
-echo   Full portable app: installer\dist\Alvoxa-Portable-v0.0.7.exe
+echo   Online installer:  installer\dist\Alvoxa-Setup-Online-v0.0.8.exe
+echo   Offline installer: installer\dist\Alvoxa-Setup-Offline-v0.0.8.exe
+echo   Full portable app: installer\dist\Alvoxa-Portable-v0.0.8.exe
 echo.
 endlocal
