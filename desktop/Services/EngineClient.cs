@@ -49,6 +49,11 @@ namespace Alvoxa
             get { return _process.StartupError; }
         }
 
+        public string EnginePath
+        {
+            get { return _process.ExecutablePath; }
+        }
+
         /// <summary>Bring the engine up. False means the UI should say why.</summary>
         public bool Start(string workingDirectory)
         {
