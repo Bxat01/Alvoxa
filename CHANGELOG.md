@@ -20,7 +20,8 @@ repo today.
   are handled too, and the page is rendered on the origin Discord's site keys
   expect.
 - Emoji and sticker previews request smaller Discord CDN images when possible,
-  keeping the full-size source URL for downloads.
+  keeping the full-size source URL for downloads. Animated emoji previews play
+  their GIF frames, and downloads retain the original animated GIF file.
 - Asset uploads recognize Administrator access and no longer block a real
   upload when the engine cannot read the member's permission data.
 - In a channel the account cannot write to, the emoji chooser and upload button
