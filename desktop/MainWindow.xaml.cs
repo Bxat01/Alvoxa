@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using System.Windows;
@@ -179,18 +180,21 @@ namespace Alvoxa
         {
             App.Note("window loaded");
             Nav.SelectedIndex = 0;
-            await StartEngine();
+            if (!await StartEngine())
+            {
+                return;
+            }
 
             // The desktop app is the only thing that connects the stored
             // accounts; the engine leaves them alone on purpose.
             await Ui.Run("accounts.connectAll", Json.New(), "could not connect the accounts");
         }
 
-        private async Task StartEngine()
+        private async Task<bool> StartEngine()
         {
             if (_starting)
             {
-                return;
+                return false;
             }
             _starting = true;
 
@@ -217,10 +221,40 @@ namespace Alvoxa
                     : "The engine could not be started: " + why;
                 EngineBanner.Visibility = Visibility.Visible;
                 StatusText.Text = "the engine is not running";
-                return;
+                return false;
+            }
+
+            App.Note("engine process=" + App.Client.EnginePath);
+            try
+            {
+                var hello = await App.Client.Send("hello", Json.New(), 10000);
+                var commands = Json.Arr(hello, "commands");
+                var hasAssetUpload = commands != null &&
+                    commands.Any(command => Json.Str(command) == "guilds.assetUpload");
+                var hasAssetTargets = commands != null &&
+                    commands.Any(command => Json.Str(command) == "guilds.assetTargets");
+                if (!hasAssetUpload || !hasAssetTargets)
+                {
+                    throw new InvalidOperationException(
+                        "The engine does not include the current asset commands. " +
+                        "Reinstall Alvoxa and restart it.");
+                }
+            }
+            catch (Exception ex)
+            {
+                App.Note("engine handshake failed: " + ex.Message);
+                App.Client.Dispose();
+                EngineBannerText.Text = ex.Message.IndexOf(
+                    "asset commands", StringComparison.OrdinalIgnoreCase) >= 0
+                    ? ex.Message
+                    : "The engine could not complete its startup check: " + ex.Message;
+                EngineBanner.Visibility = Visibility.Visible;
+                StatusText.Text = "the engine is not ready";
+                return false;
             }
 
             StatusText.Text = "ready";
+            return true;
         }
 
         private async void OnRestartEngine(object sender, RoutedEventArgs e)
