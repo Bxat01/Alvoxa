@@ -823,7 +823,7 @@ namespace Alvoxa
         private static HttpClient CreateHttp()
         {
             var http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
-            http.DefaultRequestHeaders.UserAgent.ParseAdd("Alvoxa/0.0.7");
+            http.DefaultRequestHeaders.UserAgent.ParseAdd("Alvoxa/0.0.8");
             return http;
         }
     }
