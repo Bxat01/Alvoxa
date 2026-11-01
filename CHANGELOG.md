@@ -3,6 +3,15 @@
 Everything that changed from the **first version** of Alvoxa to the one in this
 repo today.
 
+## v0.0.8
+
+- Verify the engine handshake and its asset commands before connecting accounts,
+  report the engine executable path, and fail clearly if a packaged install is
+  missing its bundled engine. This prevents old or unrelated Python engines
+  from silently handling production requests.
+- Start the selected engine without an unnecessary 1.6-second startup delay.
+- Keep animated GIF emoji previews playing in Copy Me.
+
 ## v0.0.7
 
 - Copy Me asks how to arrange downloads, can remember that choice for one week,
