@@ -7,8 +7,9 @@ using System.Threading;
 namespace Alvoxa
 {
     /// <summary>
-    /// Owns the python process: finding a python that can run the engine,
-    /// starting it, and noticing when it goes away.
+    /// Owns the engine process: preferring the bundled executable in
+    /// production, using Python only from a source checkout, and noticing
+    /// when the process goes away.
     ///
     /// The engine is started with PYTHONIOENCODING=utf-8 (the .bat files do
     /// the same) so both ends agree on bytes; we read and write UTF-8
@@ -32,6 +33,7 @@ namespace Alvoxa
         private bool _owned;
 
         public string StartupError { get; private set; }
+        public string ExecutablePath { get; private set; }
 
         public Process Process
         {
@@ -57,8 +59,8 @@ namespace Alvoxa
         }
 
         /// <summary>
-        /// Try every python we can think of until one stays alive.
-        /// Returns false and fills <see cref="StartupError"/> if none does.
+        /// Start the bundled engine, or a source-checkout Python fallback.
+        /// Returns false and fills <see cref="StartupError"/> on failure.
         /// </summary>
         public bool Start(string workingDirectory)
         {
@@ -82,9 +84,18 @@ namespace Alvoxa
             {
                 candidates.Add(new[] { engineToUse, "" });
             }
-            candidates.Add(new[] { "py", "-3.13 -m engine" });
-            candidates.Add(new[] { "py", "-m engine" });
-            candidates.Add(new[] { "python", "-m engine" });
+            else if (HasSourceEngine(workingDirectory) || HasSourceEngine(exeDir))
+            {
+                candidates.Add(new[] { "py", "-3.13 -m engine" });
+                candidates.Add(new[] { "py", "-m engine" });
+                candidates.Add(new[] { "python", "-m engine" });
+            }
+            else
+            {
+                StartupError =
+                    "The bundled engine is missing. Reinstall Alvoxa to repair this installation.";
+                return false;
+            }
             var candidateArray = candidates.ToArray();
 
             var last = "no python was found on this machine";
@@ -103,20 +114,18 @@ namespace Alvoxa
                     probe = Build(candidate[0], candidate[1], workingDirectory);
                     probe.Start();
                     probe.BeginErrorReadLine();
-
-                    if (!probe.WaitForExit(1600))
+                    if (!probe.HasExited)
                     {
-                        // still running a moment and a half later: this is it
                         lock (_gate)
                         {
                             _process = probe;
                             _owned = true;
                         }
+                        ExecutablePath = candidate[0];
                         adopted = true;
                         return true;
                     }
 
-                    // it died straight away - collect what it had to say
                     probe.WaitForExit();
                     last = _startupText.ToString().Trim();
                     if (last.Length == 0)
@@ -149,6 +158,12 @@ namespace Alvoxa
 
             StartupError = last;
             return false;
+        }
+
+        private static bool HasSourceEngine(string root)
+        {
+            return !string.IsNullOrEmpty(root) &&
+                   File.Exists(Path.Combine(root, "engine", "__main__.py"));
         }
 
         private Process Build(string fileName, string arguments, string workingDirectory)
