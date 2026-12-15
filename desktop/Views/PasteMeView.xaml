@@ -78,6 +78,9 @@
                     <TextBlock Text="{Binding PermissionLabel}"
                                Style="{StaticResource TCap}"
                                Margin="0,2,0,0" />
+                    <TextBlock Text="{Binding SlotLabel}"
+                               Style="{StaticResource TCap}"
+                               Margin="0,2,0,0" />
                   </StackPanel>
                 </Grid>
               </DataTemplate>
@@ -128,7 +131,14 @@
         <ListBox x:Name="Errors"
                  BorderThickness="1"
                  BorderBrush="{DynamicResource Line}"
-                 Background="{DynamicResource Bg2}" />
+                 Background="{DynamicResource Bg2}"
+                 ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+          <ListBox.ItemTemplate>
+            <DataTemplate>
+              <TextBlock Text="{Binding}" TextWrapping="Wrap" />
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
       </DockPanel>
     </Border>
 
