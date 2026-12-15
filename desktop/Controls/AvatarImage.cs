@@ -15,6 +15,8 @@ namespace Alvoxa
     /// </summary>
     public sealed class AvatarImage : Image
     {
+        private System.Windows.Threading.DispatcherTimer _retryTimer;
+
         public static readonly DependencyProperty UserIdProperty =
             DependencyProperty.Register("UserId", typeof(string), typeof(AvatarImage),
                 new PropertyMetadata("", OnKeyChanged));
@@ -93,23 +95,24 @@ namespace Alvoxa
 
         private void Repaint()
         {
+            StopRetry();
             var id = UserId;
             var guild = Guild;
-            if (string.IsNullOrEmpty(id))
+            var hash = Hash;
+            if (string.IsNullOrEmpty(id) || (guild && string.IsNullOrEmpty(hash)))
             {
                 Source = null;
                 Visibility = Visibility.Hidden;
                 return;
             }
 
-            var known = AvatarImages.Cached(id, Hash, guild);
+            var known = AvatarImages.Cached(id, hash, guild);
             if (known != null)
             {
                 ImageEffects.Reveal(this, known);
                 return;
             }
 
-            var hash = Hash;
             Visibility = Visibility.Hidden;
             AvatarImages.Fetch(id, hash, guild, delegate(ImageSource source)
             {
@@ -119,10 +122,38 @@ namespace Alvoxa
                 }
                 if (source == null)
                 {
+                    ScheduleRetry();
                     return;
                 }
+                StopRetry();
                 ImageEffects.Reveal(this, source);
             });
+        }
+
+        private void ScheduleRetry()
+        {
+            if (_retryTimer == null)
+            {
+                _retryTimer = new System.Windows.Threading.DispatcherTimer
+                {
+                    Interval = TimeSpan.FromMinutes(2).Add(TimeSpan.FromSeconds(1))
+                };
+                _retryTimer.Tick += delegate
+                {
+                    _retryTimer.Stop();
+                    Repaint();
+                };
+            }
+            _retryTimer.Stop();
+            _retryTimer.Start();
+        }
+
+        private void StopRetry()
+        {
+            if (_retryTimer != null)
+            {
+                _retryTimer.Stop();
+            }
         }
     }
 }
