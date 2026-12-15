@@ -60,7 +60,7 @@ namespace Alvoxa.Portable
             content.Children.Add(brand);
             content.Children.Add(new TextBlock
             {
-                Text = "v0.0.8",
+                Text = "v0.0.5",
                 Margin = new Thickness(0, 3, 0, 18),
                 Foreground = new SolidColorBrush(Color.FromRgb(167, 171, 183))
             });
@@ -122,7 +122,7 @@ namespace Alvoxa.Portable
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                 "Alvoxa",
                 "runtime",
-                "0.0.8");
+                "0.0.5");
             return ExtractTo(portableRoot);
         }
 
