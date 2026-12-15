@@ -25,8 +25,17 @@
       <!-- ==============================================================
            Pick the account, then run it
            ============================================================== -->
-      <StackPanel Grid.Column="0" Margin="0,0,14,0">
-        <Border Style="{StaticResource Card}">
+      <!-- A grid, not a stack: with many accounts the picker used to grow
+           without limit and push the Start button off the bottom of the
+           window, which read as "there is no listen button".  The picker takes
+           the free space and scrolls; the buttons keep their own row. -->
+      <Grid Grid.Column="0" Margin="0,0,14,0">
+        <Grid.RowDefinitions>
+          <RowDefinition Height="*" MinHeight="100" />
+          <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <Border Grid.Row="0" Style="{StaticResource Card}">
           <DockPanel LastChildFill="True">
             <TextBlock DockPanel.Dock="Top"
                        Text="Listening through"
@@ -38,7 +47,7 @@
           </DockPanel>
         </Border>
 
-        <Border Style="{StaticResource Card}" Margin="0,14,0,0">
+        <Border Grid.Row="1" Style="{StaticResource Card}" Margin="0,14,0,0">
           <StackPanel>
             <Button x:Name="ToggleButton"
                     Content="Start listening"
@@ -74,9 +83,9 @@
                        Style="{StaticResource TCap}"
                        Margin="0,6,0,0"
                        TextWrapping="Wrap" />
-          </StackPanel>
+           </StackPanel>
         </Border>
-      </StackPanel>
+      </Grid>
 
       <!-- ==============================================================
            Who is talking
@@ -166,6 +175,16 @@
                               Visibility="{Binding MuteVisibility}"
                               Click="OnMuteClicked"
                               ToolTip="Only silences them in your own speakers" />
+                      <Button Content="{Binding FriendLabel}"
+                              Style="{StaticResource Chip}"
+                              Margin="0,4,0,0"
+                              Padding="9,3"
+                              MinHeight="24"
+                              FontSize="10"
+                              Tag="{Binding Id}"
+                              Visibility="{Binding FriendVisibility}"
+                              Click="OnFriendClicked"
+                              ToolTip="Add or remove this person as a friend of the listening account" />
                     </StackPanel>
                   </Border>
                 </DataTemplate>
