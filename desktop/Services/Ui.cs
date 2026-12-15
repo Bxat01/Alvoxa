@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
 
@@ -66,7 +67,12 @@ namespace Alvoxa
             return await Run(cmd, args, null);
         }
 
-        /// <summary>Ask a yes/no question in the middle of the window.</summary>
+        /// <summary>Ask a yes/no question in the middle of the window.
+        ///
+        /// The owner is the window that is actually in front, not always the
+        /// main one: a confirmation opened from Blueprint Studio used to pull
+        /// the small window over the studio and look like the app had jumped
+        /// back.  Whatever window is active owns the dialog.</summary>
         public static bool Ask(string title, string message, string yes, string no)
         {
             var shell = Shell;
@@ -77,8 +83,20 @@ namespace Alvoxa
                                        MessageBoxImage.Question) == MessageBoxResult.Yes;
             }
 
+            Window owner = shell;
+            var app = Application.Current;
+            if (app != null)
+            {
+                var active = app.Windows.OfType<Window>()
+                    .FirstOrDefault(window => window.IsActive && window.IsVisible);
+                if (active != null)
+                {
+                    owner = active;
+                }
+            }
+
             var dialog = new ConfirmDialog(title, message, yes, no);
-            dialog.Owner = shell;
+            dialog.Owner = owner;
             return dialog.ShowDialog() == true;
         }
 
@@ -88,7 +106,8 @@ namespace Alvoxa
         /// same as walking to the channel by hand.
         /// </summary>
         public static void ShowVoice(string guildId, string guildName,
-                                     string channelId, string channelName)
+                                     string channelId, string channelName,
+                                     string accountId = "")
         {
             var shell = Shell;
             if (shell == null)
@@ -98,7 +117,7 @@ namespace Alvoxa
             var voice = shell.VoicePage;
             if (voice != null)
             {
-                voice.Focus(guildId, guildName, channelId, channelName);
+                voice.Focus(guildId, guildName, channelId, channelName, accountId);
             }
             shell.ShowPage("Voice");
         }
