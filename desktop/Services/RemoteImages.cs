@@ -25,7 +25,8 @@ namespace Alvoxa
 
         private static readonly Dictionary<string, ImageSource> Ready =
             new Dictionary<string, ImageSource>();
-        private static readonly HashSet<string> Failed = new HashSet<string>();
+        private static readonly Dictionary<string, DateTime> FailedAt =
+            new Dictionary<string, DateTime>();
         private static readonly Dictionary<string, List<Action<ImageSource>>> Waiting =
             new Dictionary<string, List<Action<ImageSource>>>();
         private static readonly object Gate = new object();
@@ -59,7 +60,7 @@ namespace Alvoxa
                 {
                     return found;
                 }
-                if (Failed.Contains(key))
+                if (RecentlyFailed(key))
                 {
                     return null;
                 }
@@ -69,7 +70,8 @@ namespace Alvoxa
         }
 
         /// <summary>Ask for a picture; <paramref name="ready"/> gets it, or null.</summary>
-        public static void Fetch(string url, Action<ImageSource> ready)
+        public static void Fetch(string url, Action<ImageSource> ready,
+                                 int decodeWidth = 0)
         {
             if (ready == null || string.IsNullOrEmpty(url))
             {
@@ -88,7 +90,7 @@ namespace Alvoxa
                     ready(Ready[key]);
                     return;
                 }
-                if (Failed.Contains(key))
+                if (RecentlyFailed(key))
                 {
                     ready(null);
                     return;
@@ -104,50 +106,26 @@ namespace Alvoxa
 
             Task.Run(delegate
             {
-                var image = Download(url);
+                var image = Download(url, decodeWidth);
                 Deliver(key, image);
             });
         }
 
-        private static ImageSource Download(string url)
+        private static bool RecentlyFailed(string key)
         {
-            try
+            DateTime when;
+            if (!FailedAt.TryGetValue(key, out when))
             {
-                using (var client = new WebClient())
-                {
-                    client.Headers["User-Agent"] = "Alvoxa";
-                    var data = client.DownloadData(url);
-                    return data != null && data.LongLength <= MaxBytes
-                        ? Decode(data)
-                        : null;
-                }
+                return false;
             }
-            catch (Exception)
-            {
-                return null;
-            }
+            return (DateTime.UtcNow - when).TotalMinutes < 5.0;
         }
 
-        private static ImageSource Decode(byte[] data)
+        private static ImageSource Download(string url, int decodeWidth)
         {
-            if (data == null || data.Length == 0)
-            {
-                return null;
-            }
-            try
-            {
-                var image = new BitmapImage();
-                image.BeginInit();
-                image.CacheOption = BitmapCacheOption.OnLoad;
-                image.StreamSource = new MemoryStream(data);
-                image.EndInit();
-                image.Freeze();
-                return image;
-            }
-            catch (Exception)
-            {
-                return null;
-            }
+            // Shared client + disk cache + bounded concurrency; the old code
+            // created a WebClient per attachment.
+            return NetCache.Get(url, decodeWidth, MaxBytes);
         }
 
         private static void Deliver(string key, ImageSource image)
@@ -159,10 +137,11 @@ namespace Alvoxa
                 Waiting.Remove(key);
                 if (image == null)
                 {
-                    Failed.Add(key);
+                    FailedAt[key] = DateTime.UtcNow;
                 }
                 else
                 {
+                    FailedAt.Remove(key);
                     Ready[key] = image;
                 }
             }
