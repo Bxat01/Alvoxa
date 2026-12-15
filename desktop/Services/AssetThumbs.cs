@@ -18,20 +18,12 @@ namespace Alvoxa
     /// </summary>
     public static class AssetThumbs
     {
-        private static readonly HttpClient Http = CreateHttp();
         private static readonly SemaphoreSlim Gate = new SemaphoreSlim(6);
         private static readonly Dictionary<string, AssetThumbPreview> Ready =
             new Dictionary<string, AssetThumbPreview>();
         private static readonly Dictionary<string, List<Action<AssetThumbPreview>>> Waiting =
             new Dictionary<string, List<Action<AssetThumbPreview>>>();
         private static readonly object Lock = new object();
-
-        private static HttpClient CreateHttp()
-        {
-            var http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
-            http.DefaultRequestHeaders.UserAgent.ParseAdd("Alvoxa/0.0.8");
-            return http;
-        }
 
         private static string KeyOf(string url)
         {
@@ -92,16 +84,6 @@ namespace Alvoxa
                     waiting.Add(ready);
                     return;
                 }
-            }
-
-            lock (Lock)
-            {
-                List<Action<AssetThumbPreview>> waiting;
-                if (Waiting.TryGetValue(key, out waiting))
-                {
-                    waiting.Add(ready);
-                    return;
-                }
                 Waiting[key] = new List<Action<AssetThumbPreview>> { ready };
             }
 
@@ -111,7 +93,10 @@ namespace Alvoxa
                 AssetThumbPreview image = null;
                 try
                 {
-                    var bytes = await Http.GetByteArrayAsync(url).ConfigureAwait(false);
+                    // Shared client + disk cache: a server's emoji are fetched
+                    // once and then load instantly on the next visit, instead
+                    // of being downloaded again every time Copy Me opens.
+                    var bytes = NetCache.ReadBytes(url);
                     image = Decode(bytes);
                 }
                 catch (Exception)
@@ -167,42 +152,131 @@ namespace Alvoxa
             }
             try
             {
-                if (data.Length >= 6 &&
-                    (Encoding.ASCII.GetString(data, 0, 6) == "GIF87a" ||
-                     Encoding.ASCII.GetString(data, 0, 6) == "GIF89a"))
+                using (var stream = new MemoryStream(data))
                 {
-                    var decoder = new GifBitmapDecoder(
-                        new MemoryStream(data),
+                    // GIF and APNG both decode to more than one frame when the
+                    // platform codec understands them.  A static PNG/WebP gives a
+                    // single frame, so one path covers every asset Discord serves.
+                    var decoder = BitmapDecoder.Create(
+                        stream,
                         BitmapCreateOptions.PreservePixelFormat,
                         BitmapCacheOption.OnLoad);
-                    var frames = new List<ImageSource>();
-                    var delays = new List<int>();
                     var count = decoder.Frames.Count;
-                    for (var index = 0; index < count; index++)
+                    if (count > 1)
                     {
-                        var frame = decoder.Frames[index];
-                        frame.Freeze();
-                        frames.Add(frame);
-                        delays.Add(FrameDelay(frame));
+                        return CompositeAnimated(decoder);
                     }
-                    return frames.Count == 0 ? null : new AssetThumbPreview(frames, delays);
                 }
 
-                var image = new BitmapImage();
-                image.BeginInit();
-                image.CacheOption = BitmapCacheOption.OnLoad;
-                image.DecodePixelWidth = 64;
-                image.StreamSource = new MemoryStream(data);
-                image.EndInit();
-                image.Freeze();
-                return new AssetThumbPreview(
-                    new List<ImageSource> { image },
-                    new List<int> { 100 });
+                using (var stream = new MemoryStream(data))
+                {
+                    var image = new BitmapImage();
+                    image.BeginInit();
+                    image.CacheOption = BitmapCacheOption.OnLoad;
+                    image.DecodePixelWidth = 64;
+                    image.StreamSource = stream;
+                    image.EndInit();
+                    image.Freeze();
+                    return new AssetThumbPreview(
+                        new List<ImageSource> { image },
+                        new List<int> { 100 });
+                }
             }
             catch (Exception)
             {
                 return null;
             }
+        }
+
+        private static AssetThumbPreview CompositeAnimated(BitmapDecoder decoder)
+        {
+            var first = decoder.Frames[0];
+            var canvasWidth = MetadataInt(decoder.Metadata, "/logscrdesc/Width", first.PixelWidth);
+            var canvasHeight = MetadataInt(decoder.Metadata, "/logscrdesc/Height", first.PixelHeight);
+            if (canvasWidth <= 0) canvasWidth = first.PixelWidth;
+            if (canvasHeight <= 0) canvasHeight = first.PixelHeight;
+
+            var frames = new List<ImageSource>(decoder.Frames.Count);
+            var delays = new List<int>(decoder.Frames.Count);
+            ImageSource currentCanvas = null;
+            ImageSource previousCanvas = null;
+
+            for (var index = 0; index < decoder.Frames.Count; index++)
+            {
+                var frame = decoder.Frames[index];
+                var meta = frame.Metadata as BitmapMetadata;
+                var left = MetadataInt(meta, "/imgdesc/Left", 0);
+                var top = MetadataInt(meta, "/imgdesc/Top", 0);
+                var width = MetadataInt(meta, "/imgdesc/Width", frame.PixelWidth);
+                var height = MetadataInt(meta, "/imgdesc/Height", frame.PixelHeight);
+                if (width <= 0) width = frame.PixelWidth;
+                if (height <= 0) height = frame.PixelHeight;
+                var disposal = MetadataInt(meta, "/grctlext/Disposal", 0);
+
+                var prior = currentCanvas;
+                var visual = new DrawingVisual();
+                using (var ctx = visual.RenderOpen())
+                {
+                    if (currentCanvas != null)
+                    {
+                        ctx.DrawImage(currentCanvas, new Rect(0, 0, canvasWidth, canvasHeight));
+                    }
+                    ctx.DrawImage(frame, new Rect(left, top, width, height));
+                }
+
+                var target = new RenderTargetBitmap(canvasWidth, canvasHeight, 96, 96, PixelFormats.Pbgra32);
+                target.Render(visual);
+                target.Freeze();
+                frames.Add(target);
+                delays.Add(FrameDelay(frame));
+
+                if (disposal == 2)
+                {
+                    // Clear the frame rectangle back to transparent by clipping it out.
+                    var bgTarget = new RenderTargetBitmap(canvasWidth, canvasHeight, 96, 96, PixelFormats.Pbgra32);
+                    var mask = new DrawingVisual();
+                    using (var ctx = mask.RenderOpen())
+                    {
+                        var outer = new RectangleGeometry(new Rect(0, 0, canvasWidth, canvasHeight));
+                        var hole = new RectangleGeometry(new Rect(left, top, width, height));
+                        ctx.PushClip(new CombinedGeometry(GeometryCombineMode.Exclude, outer, hole));
+                        ctx.DrawImage(target, new Rect(0, 0, canvasWidth, canvasHeight));
+                        ctx.Pop();
+                    }
+                    bgTarget.Render(mask);
+                    bgTarget.Freeze();
+                    previousCanvas = currentCanvas;
+                    currentCanvas = bgTarget;
+                }
+                else if (disposal == 3)
+                {
+                    currentCanvas = previousCanvas ?? prior;
+                }
+                else
+                {
+                    previousCanvas = prior;
+                    currentCanvas = target;
+                }
+            }
+
+            return new AssetThumbPreview(frames, delays);
+        }
+
+        private static int MetadataInt(ImageMetadata metadata, string query, int fallback)
+        {
+            try
+            {
+                var data = metadata as BitmapMetadata;
+                if (data != null && data.ContainsQuery(query))
+                {
+                    return Convert.ToInt32(data.GetQuery(query));
+                }
+            }
+            catch (ArgumentException) { }
+            catch (InvalidOperationException) { }
+            catch (FormatException) { }
+            catch (InvalidCastException) { }
+            return fallback;
         }
 
         private static int FrameDelay(BitmapFrame frame)
