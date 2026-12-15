@@ -20,6 +20,7 @@ namespace Alvoxa
         private readonly List<Border> _segments = new List<Border>();
 
         private bool _syncing;
+        private string _listenAccountId = "";
         private System.Windows.Threading.DispatcherTimer _settle;
         private string _pendingGain = "";
 
@@ -65,6 +66,10 @@ namespace Alvoxa
 
             Picker.Apply(state);
             Picker.SetFilter(account => account.InVoice);
+            if (Picker.VisibleCount == 1 && Picker.SelectedId.Length == 0)
+            {
+                Picker.SelectFirst();
+            }
 
             var listen = state.Listen;
 
@@ -100,7 +105,9 @@ namespace Alvoxa
             Subtitle.Text = listen.AccountName.Length > 0
                 ? "Listening through " + listen.AccountName +
                   (listen.ChannelName.Length > 0 ? " in #" + listen.ChannelName : "") + "."
-                : "Pick one account that is already sitting in a voice channel.";
+                : Picker.VisibleCount == 1
+                    ? "The only account in voice is selected automatically."
+                    : "Pick one account that is already sitting in a voice channel.";
 
             StatusText.Text = Describe(listen);
             DetailText.Text = Detail(listen);
@@ -116,6 +123,9 @@ namespace Alvoxa
             }
 
             SyncMembers(listen);
+            _listenAccountId = listen.AccountId.Length > 0
+                ? listen.AccountId
+                : Picker.SelectedId;
         }
 
         private static string Describe(ListenState listen)
@@ -159,6 +169,12 @@ namespace Alvoxa
             if (listen.Recording)
             {
                 parts.Add("recording");
+            }
+            if (listen.Rebinds > 0)
+            {
+                parts.Add(listen.Rebinds == 1
+                    ? "reconnected once"
+                    : "reconnected " + listen.Rebinds + " times");
             }
             return string.Join("  ·  ", parts.ToArray());
         }
@@ -273,6 +289,61 @@ namespace Alvoxa
                 // learns about it on the next tick - flip it now so the
                 // button does not sit there looking un-pressed.
                 row.Muted = !row.Muted;
+            }
+        }
+
+        private async void OnFriendClicked(object sender, RoutedEventArgs e)
+        {
+            var button = sender as FrameworkElement;
+            var row = button == null ? null : button.DataContext as MemberRow;
+            if (row == null || row.IsSelf)
+            {
+                return;
+            }
+            var accountId = _listenAccountId.Length > 0
+                ? _listenAccountId
+                : Picker.SelectedId;
+            if (accountId.Length == 0)
+            {
+                Ui.Tell("Start listening first, so there is an account to act with.", true);
+                return;
+            }
+
+            if (row.Friend)
+            {
+                if (!Ui.Ask("Remove friend",
+                        "Remove " + row.Name + " from this account's friends?",
+                        "Remove", "Keep"))
+                {
+                    return;
+                }
+                var removed = await Ui.Run("friends.removeAll",
+                    Json.New(new object[]
+                    {
+                        "ids", Ui.ToArrayList(new[] { accountId }),
+                        "user_id", row.Id
+                    }), "could not remove the friend");
+                if (removed != null)
+                {
+                    row.Friend = false;
+                    Ui.Tell(row.Name + " is no longer a friend.");
+                }
+                return;
+            }
+
+            var added = await Ui.Run("friends.add",
+                Json.New(new object[]
+                {
+                    "ids", Ui.ToArrayList(new[] { accountId }),
+                    "user", row.Id
+                }), "could not send the friend request");
+            if (added != null)
+            {
+                // A request was just sent, not accepted.  The row keeps its
+                // "Add friend" wording until Discord reports a real friend;
+                // saying "remove" here would be untrue.
+                row.Note = "friend request sent";
+                Ui.Tell("Friend request sent to " + row.Name + ".");
             }
         }
 
