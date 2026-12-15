@@ -11,6 +11,7 @@
         <RowDefinition Height="Auto" />
         <RowDefinition Height="Auto" />
         <RowDefinition Height="Auto" />
+        <RowDefinition Height="Auto" />
       </Grid.RowDefinitions>
 
       <Grid Grid.Row="0" Margin="0,0,0,14">
@@ -24,8 +25,9 @@
                      Style="{StaticResource TBody}"
                      Margin="0,5,0,0" />
         </StackPanel>
-        <Button Grid.Column="1"
-                Content="Add account"
+        <Button x:Name="QuickAccountsButton"
+              Grid.Column="1"
+              Content="Add account"
                 Style="{StaticResource BtnPrimary}"
                 MinHeight="36"
                 Padding="16,0"
@@ -36,32 +38,38 @@
       <!-- ============================================================
            The numbers. Six of them, the whole point of the page.
            ============================================================ -->
-      <UniformGrid Grid.Row="1" Columns="6">
-        <Border Style="{StaticResource Card}" Margin="0,0,12,0">
+      <UniformGrid Grid.Row="1" Columns="7">
+        <Border Style="{StaticResource Card}" Margin="0,0,10,0">
           <StackPanel>
             <TextBlock Text="ACCOUNTS" Style="{StaticResource TCap}" FontWeight="SemiBold" />
             <TextBlock x:Name="TileAccounts" Text="0" Style="{StaticResource TBig}" Margin="0,8,0,0" />
           </StackPanel>
         </Border>
-        <Border Style="{StaticResource Card}" Margin="0,0,12,0">
+        <Border Style="{StaticResource Card}" Margin="0,0,10,0">
           <StackPanel>
             <TextBlock Text="ONLINE" Style="{StaticResource TCap}" FontWeight="SemiBold" />
             <TextBlock x:Name="TileOnline" Text="0" Style="{StaticResource TBig}" Margin="0,8,0,0" />
           </StackPanel>
         </Border>
-        <Border Style="{StaticResource Card}" Margin="0,0,12,0">
+        <Border Style="{StaticResource Card}" Margin="0,0,10,0">
           <StackPanel>
             <TextBlock Text="IN VOICE" Style="{StaticResource TCap}" FontWeight="SemiBold" />
             <TextBlock x:Name="TileVoice" Text="0" Style="{StaticResource TBig}" Margin="0,8,0,0" />
           </StackPanel>
         </Border>
-        <Border Style="{StaticResource Card}" Margin="0,0,12,0">
+        <Border Style="{StaticResource Card}" Margin="0,0,10,0">
           <StackPanel>
             <TextBlock Text="PLAYING" Style="{StaticResource TCap}" FontWeight="SemiBold" />
             <TextBlock x:Name="TilePlaying" Text="0" Style="{StaticResource TBig}" Margin="0,8,0,0" />
           </StackPanel>
         </Border>
-        <Border Style="{StaticResource Card}" Margin="0,0,12,0">
+        <Border Style="{StaticResource Card}" Margin="0,0,10,0">
+          <StackPanel>
+            <TextBlock Text="ROUTING" Style="{StaticResource TCap}" FontWeight="SemiBold" />
+            <TextBlock x:Name="TileRouting" Text="0" Style="{StaticResource TBig}" Margin="0,8,0,0" />
+          </StackPanel>
+        </Border>
+        <Border Style="{StaticResource Card}" Margin="0,0,10,0">
           <StackPanel>
             <TextBlock Text="SERVERS" Style="{StaticResource TCap}" FontWeight="SemiBold" />
             <TextBlock x:Name="TileServers" Text="0" Style="{StaticResource TBig}" Margin="0,8,0,0" />
@@ -101,10 +109,52 @@
         </StackPanel>
       </Border>
 
+      <Border x:Name="AccountAttentionCard"
+              Grid.Row="3"
+              Style="{StaticResource Card}"
+              BorderBrush="{DynamicResource Warn}"
+              Margin="0,14,0,0"
+              Visibility="Collapsed">
+        <Grid>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" />
+          </Grid.ColumnDefinitions>
+          <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+          </Grid.RowDefinitions>
+          <StackPanel Grid.Row="0" Grid.Column="0">
+            <TextBlock Text="Account status details" Style="{StaticResource TSection}" />
+            <TextBlock Text="Review the affected account rows for next steps. Nothing is disconnected automatically."
+                       Style="{StaticResource TBody}"
+                       Margin="0,5,0,0"
+                       TextWrapping="Wrap" />
+          </StackPanel>
+          <ScrollViewer Grid.Row="1"
+                        Grid.Column="0"
+                        MaxHeight="110"
+                        Margin="0,10,14,0"
+                        VerticalScrollBarVisibility="Auto"
+                        HorizontalScrollBarVisibility="Disabled">
+            <TextBlock x:Name="AccountAttentionDetails"
+                       Style="{StaticResource TBody}"
+                       TextWrapping="Wrap" />
+          </ScrollViewer>
+          <Button Grid.Row="0"
+                  Grid.Column="1"
+                  Grid.RowSpan="2"
+                  Content="Review accounts"
+                  Style="{StaticResource Btn}"
+                  VerticalAlignment="Center"
+                  Click="OnQuickAccounts" />
+        </Grid>
+      </Border>
+
       <!-- ============================================================
            The things people open the app to do, one click away.
            ============================================================ -->
-      <Border Grid.Row="3" Style="{StaticResource Card}" Margin="0,14,0,0">
+      <Border Grid.Row="4" Style="{StaticResource Card}" Margin="0,14,0,0">
         <Grid>
           <Grid.ColumnDefinitions>
             <ColumnDefinition Width="*" />
@@ -139,6 +189,10 @@
               <Button Content="Live Listen" Style="{StaticResource Btn}"
                       Padding="12,0" MinHeight="30" Margin="0,3,8,3"
                       Click="OnQuickListen" />
+              <Button Content="Leave all voice" Style="{StaticResource BtnDanger}"
+                      Padding="12,0" MinHeight="30" Margin="0,3,8,3"
+                      Click="OnLeaveAllVoice"
+                      ToolTip="Disconnect every connected account from voice without signing out." />
               <Button Content="Reactions" Style="{StaticResource Btn}"
                       Padding="12,0" MinHeight="30" Margin="0,3,8,3"
                       Click="OnQuickReactions" />
@@ -159,7 +213,7 @@
         </Grid>
       </Border>
 
-      <Grid Grid.Row="4" Margin="0,14,0,0">
+      <Grid Grid.Row="5" Margin="0,14,0,0">
         <Grid.ColumnDefinitions>
           <ColumnDefinition Width="1.2*" />
           <ColumnDefinition Width="1*" />
@@ -188,7 +242,7 @@
             </StackPanel>
 
             <TextBlock Style="{StaticResource TBody}" Margin="0,14,0,0"
-                       Text="Alvoxa is version 0.0.8. Rough edges are expected, and so are the following:" />
+                       Text="Alvoxa is version 0.0.5 (Beta). Rough edges are expected, and Follow Me is currently not working." />
 
             <StackPanel Margin="0,12,0,0">
               <Grid Margin="0,0,0,9">
@@ -237,7 +291,11 @@
         <Border Grid.Column="1" Style="{StaticResource Card}">
           <StackPanel>
             <TextBlock Text="What this machine has" Style="{StaticResource TSection}" />
-            <StackPanel x:Name="Reqs" Margin="0,14,0,0" />
+            <StackPanel x:Name="Reqs" Margin="0,14,0,0">
+              <TextBlock Text="Checking installed capabilities in the background…"
+                         Style="{StaticResource TBody}"
+                         TextWrapping="Wrap" />
+            </StackPanel>
           </StackPanel>
         </Border>
       </Grid>
@@ -247,7 +305,7 @@
            above already says whether things are fine.
            ============================================================ -->
       <Border x:Name="LogCard"
-              Grid.Row="5"
+              Grid.Row="6"
               Style="{StaticResource Card}"
               Margin="0,14,0,0"
               Visibility="Collapsed">
