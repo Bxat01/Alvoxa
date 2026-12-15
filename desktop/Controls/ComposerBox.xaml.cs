@@ -31,12 +31,27 @@ namespace Alvoxa
         /// <summary>Raised when the upload button is clicked.</summary>
         public event Action Attach;
 
+        /// <summary>Raised after every edit, with the plain text before the
+        /// caret.  Mini Discord uses it to open the mention list as soon as
+        /// someone types "@".</summary>
+        public event Action<string> Typing;
+
         public ComposerBox()
         {
             InitializeComponent();
 
             EnsureParagraph();
-            Box.TextChanged += delegate { PaintHint(); };
+            Box.TextChanged += delegate
+            {
+                PaintHint();
+                var handler = Typing;
+                if (handler != null)
+                {
+                    handler(TextBeforeCaret());
+                }
+            };
+            Box.GotKeyboardFocus += delegate { PaintHint(); };
+            Box.LostKeyboardFocus += delegate { PaintHint(); };
             Emojis.Picked += Insert;
             PaintHint();
         }
@@ -69,6 +84,7 @@ namespace Alvoxa
                 Shell.Opacity = value ? 1.0 : 0.6;
                 var tools = value ? Visibility.Visible : Visibility.Collapsed;
                 Emojis.Visibility = tools;
+                GifButton.Visibility = tools;
                 AttachButton.Visibility = tools;
             }
         }
@@ -147,6 +163,56 @@ namespace Alvoxa
         public void CaretToEnd()
         {
             Box.CaretPosition = Box.Document.ContentEnd;
+        }
+
+        /// <summary>The plain text from the start of the current line up to
+        /// the caret - enough to recognise a half-typed "@name".</summary>
+        public string TextBeforeCaret()
+        {
+            try
+            {
+                var caret = Box.CaretPosition;
+                var start = Box.Document.ContentStart;
+                var range = new TextRange(start, caret);
+                var text = range.Text ?? "";
+                // TextRange uses "\r\n" between paragraphs; a mention never
+                // spans a line, so the tail after the last break is enough.
+                var cut = text.LastIndexOfAny(new[] { '\n', '\r' });
+                return cut < 0 ? text : text.Substring(cut + 1);
+            }
+            catch (Exception)
+            {
+                return "";
+            }
+        }
+
+        /// <summary>Remove the half-typed token and put <paramref name="insert"/>
+        /// in its place - what picking a suggestion from the mention list does.</summary>
+        public void ReplaceBeforeCaret(int count, string insert)
+        {
+            if (count <= 0)
+            {
+                InsertText(insert ?? "");
+                return;
+            }
+            try
+            {
+                var end = Box.CaretPosition;
+                var start = end.GetPositionAtOffset(-count);
+                if (start == null)
+                {
+                    InsertText(insert ?? "");
+                    return;
+                }
+                Box.Selection.Select(start, end);
+                Box.Selection.Text = insert ?? "";
+                Box.CaretPosition = Box.Selection.End;
+                PaintHint();
+            }
+            catch (Exception)
+            {
+                InsertText(insert ?? "");
+            }
         }
 
         // -- what is in the box -------------------------------------------
@@ -415,7 +481,9 @@ namespace Alvoxa
 
         private void PaintHint()
         {
-            Hint.Visibility = IsEmpty ? Visibility.Visible : Visibility.Collapsed;
+            Hint.Visibility = IsEmpty && !Box.IsKeyboardFocusWithin
+                ? Visibility.Visible
+                : Visibility.Collapsed;
         }
 
         private void OnKey(object sender, KeyEventArgs e)
@@ -430,6 +498,35 @@ namespace Alvoxa
             {
                 handler();
             }
+        }
+
+        private void OnGif(object sender, RoutedEventArgs e)
+        {
+            if (Box.IsReadOnly)
+            {
+                return;
+            }
+            GifPopup.IsOpen = !GifPopup.IsOpen;
+            if (GifPopup.IsOpen)
+            {
+                GifBox.Focus();
+                GifBox.SelectAll();
+            }
+        }
+
+        private void OnGifInsert(object sender, RoutedEventArgs e)
+        {
+            var link = (GifBox.Text ?? "").Trim();
+            if (link.Length == 0)
+            {
+                GifBox.Focus();
+                return;
+            }
+            InsertText(link + " ");
+            GifBox.Text = "";
+            GifPopup.IsOpen = false;
+            Box.Focus();
+            PaintHint();
         }
 
         private void OnAttach(object sender, RoutedEventArgs e)
