@@ -54,8 +54,8 @@
                 </Grid>
               </Border>
               <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                <TextBlock Text="{Binding Display}" Style="{StaticResource TRow}" />
-                <TextBlock Text="{Binding Status}" Style="{StaticResource TCap}" />
+                <TextBlock Text="{Binding Display}" Style="{StaticResource TRow}" TextTrimming="CharacterEllipsis" />
+                <TextBlock Text="{Binding Status}" Style="{StaticResource TCap}" TextTrimming="CharacterEllipsis" />
               </StackPanel>
             </Grid>
           </DataTemplate>
@@ -82,7 +82,8 @@
     <ListBox x:Name="Targets"
              Grid.Row="2"
              BorderThickness="0"
-             Background="Transparent">
+             Background="Transparent"
+             ScrollViewer.HorizontalScrollBarVisibility="Disabled">
       <ListBox.ItemTemplate>
         <DataTemplate>
           <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay}"
@@ -110,8 +111,10 @@
                 </Grid>
               </Border>
               <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                <TextBlock Text="{Binding Name}" Style="{StaticResource TRow}" />
+                <TextBlock Text="{Binding Name}" Style="{StaticResource TRow}" TextTrimming="CharacterEllipsis" />
                 <TextBlock Text="{Binding PermissionLabel}" Style="{StaticResource TCap}" />
+                <TextBlock Text="{Binding SlotLabel}" Style="{StaticResource TCap}"
+                           Margin="0,2,0,0" />
               </StackPanel>
             </Grid>
           </CheckBox>
@@ -133,7 +136,14 @@
              Grid.Row="4"
              BorderThickness="1"
              BorderBrush="{DynamicResource Line}"
-             Background="{DynamicResource Bg2}" />
+             Background="{DynamicResource Bg2}"
+             ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+      <ListBox.ItemTemplate>
+        <DataTemplate>
+          <TextBlock Text="{Binding}" TextWrapping="Wrap" />
+        </DataTemplate>
+      </ListBox.ItemTemplate>
+    </ListBox>
 
     <StackPanel Grid.Row="5"
                 Orientation="Horizontal"
