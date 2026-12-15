@@ -37,6 +37,7 @@ namespace Alvoxa
         private bool _starting = true;
         private bool _resultShown;
         private readonly DispatcherTimer _resultTimer;
+        private readonly DispatcherTimer _waitTimer;
 
         public CaptchaWindow(CaptchaState request)
         {
@@ -47,6 +48,23 @@ namespace Alvoxa
             {
                 _resultTimer.Stop();
                 Close();
+            };
+
+            // A response Discord never answers used to leave the window
+            // disabled for good, which looked exactly like "the verification
+            // is stuck".  Give it a minute, then let the user try again.
+            _waitTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(60) };
+            _waitTimer.Tick += delegate
+            {
+                _waitTimer.Stop();
+                if (_resultShown)
+                {
+                    return;
+                }
+                _answered = false;
+                Browser.IsEnabled = true;
+                StateText.Text = "Discord did not answer. Solve the challenge again, " +
+                                 "or close this and retry the action.";
             };
 
             WhoText.Text = _request.AccountName.Length > 0
@@ -68,9 +86,12 @@ namespace Alvoxa
                 _answered = true;
                 Browser.IsEnabled = false;
                 StateText.Text = "Response sent. Waiting for Discord to check it...";
+                _waitTimer.Stop();
+                _waitTimer.Start();
             }
             else if (state.Status == "accepted" && !_resultShown)
             {
+                _waitTimer.Stop();
                 _resultShown = true;
                 Browser.Visibility = Visibility.Collapsed;
                 Fallback.Visibility = Visibility.Visible;
@@ -83,6 +104,7 @@ namespace Alvoxa
             }
             else if (state.Status == "rejected" && !_resultShown)
             {
+                _waitTimer.Stop();
                 _resultShown = true;
                 ShowFallback("Discord did not accept the response",
                     state.Message.Length == 0
@@ -244,6 +266,8 @@ namespace Alvoxa
                 return;
             }
             StateText.Text = "Response sent. Waiting for Discord to check it...";
+            _waitTimer.Stop();
+            _waitTimer.Start();
         }
 
         private void OnReload(object sender, RoutedEventArgs e)
@@ -288,6 +312,7 @@ namespace Alvoxa
             }
 
             _resultTimer.Stop();
+            _waitTimer.Stop();
 
             try
             {
