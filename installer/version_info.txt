@@ -16,12 +16,12 @@ VSVersionInfo(
         [
           StringStruct('CompanyName', 'Alvoxa'),
           StringStruct('FileDescription', 'Alvoxa Application Engine'),
-          StringStruct('FileVersion', '0.0.5.0'),
+          StringStruct('FileVersion', '0.0.6.0'),
           StringStruct('InternalName', 'AlvoxaEngine'),
           StringStruct('LegalCopyright', 'Copyright (C) 2026 Alvoxa'),
           StringStruct('OriginalFilename', 'AlvoxaEngine.exe'),
           StringStruct('ProductName', 'Alvoxa'),
-          StringStruct('ProductVersion', '0.0.5')
+          StringStruct('ProductVersion', '0.0.6')
         ]
       )
     ]),

@@ -937,7 +937,7 @@ namespace Alvoxa
         private static HttpClient CreateHttp()
         {
             var http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
-            http.DefaultRequestHeaders.UserAgent.ParseAdd("Alvoxa/0.0.5");
+            http.DefaultRequestHeaders.UserAgent.ParseAdd("Alvoxa/0.0.6");
             return http;
         }
     }

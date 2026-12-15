@@ -242,7 +242,7 @@
             </StackPanel>
 
             <TextBlock Style="{StaticResource TBody}" Margin="0,14,0,0"
-                       Text="Alvoxa is version 0.0.5 (Beta). Rough edges are expected, and Follow Me is currently not working." />
+                       Text="Alvoxa is version 0.0.6 (Beta). Rough edges are expected, and Follow Me is currently not working." />
 
             <StackPanel Margin="0,12,0,0">
               <Grid Margin="0,0,0,9">

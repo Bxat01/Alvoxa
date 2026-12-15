@@ -34,7 +34,7 @@ namespace Alvoxa
         private static HttpClient CreateHttp()
         {
             var client = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
-            client.DefaultRequestHeaders.UserAgent.ParseAdd("Alvoxa/0.0.5");
+            client.DefaultRequestHeaders.UserAgent.ParseAdd("Alvoxa/0.0.6");
             return client;
         }
 
