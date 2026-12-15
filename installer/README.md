@@ -2,13 +2,13 @@
 
 Run `build.bat` from this folder (or double-click it) to create three releases:
 
-- `dist\Alvoxa-Setup-Online-v0.0.5.exe` — the standard dark-mode installer.
+- `dist\Alvoxa-Setup-Online-v0.0.6.exe` — the standard dark-mode installer.
   It includes a small Microsoft WebView2 bootstrapper and installs the shared
   runtime only if it is missing; internet access is needed in that case.
-- `dist\Alvoxa-Setup-Offline-v0.0.5.exe` — the dark-mode installer for machines
+- `dist\Alvoxa-Setup-Offline-v0.0.6.exe` — the dark-mode installer for machines
   without internet. It relies on the WebView2 runtime that Windows already ships
   with and makes no network calls of its own.
-- `dist\Alvoxa-Portable-v0.0.5.exe` — one compressed, self-extracting portable
+- `dist\Alvoxa-Portable-v0.0.6.exe` — one compressed, self-extracting portable
   file containing the app and the bundled engine. Run it from anywhere: it never
   writes next to itself and unpacks to `%LOCALAPPDATA%\Alvoxa\runtime`, reusing
   that copy until the payload changes. Alvoxa still needs internet to connect to
