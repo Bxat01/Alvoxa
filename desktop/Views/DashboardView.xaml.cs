@@ -17,6 +17,54 @@ namespace Alvoxa
         public DashboardView()
         {
             InitializeComponent();
+            BuildPendingRequirements();
+        }
+
+        /// <summary>
+        /// Draw the whole capability strip immediately, with each line saying
+        /// it is being checked.  The card then fills in as the engine answers,
+        /// instead of being one blank "checking…" sentence for five seconds.
+        /// </summary>
+        private void BuildPendingRequirements()
+        {
+            Reqs.Children.Clear();
+            foreach (var name in new[]
+            {
+                "Python", "discord.py-self", "Voice encryption (DAVE)",
+                "Opus audio", "Live listen", "Sound output", "ffmpeg",
+                "Music links (yt-dlp)"
+            })
+            {
+                var row = new Grid { Margin = new Thickness(0, 0, 0, 9) };
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                row.ColumnDefinitions.Add(new ColumnDefinition
+                {
+                    Width = new GridLength(1, GridUnitType.Star)
+                });
+
+                var dot = new Border
+                {
+                    Width = 8,
+                    Height = 8,
+                    CornerRadius = new CornerRadius(8),
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Margin = new Thickness(0, 0, 10, 0),
+                    Background = Theme.Brush("Text3")
+                };
+                Grid.SetColumn(dot, 0);
+                row.Children.Add(dot);
+
+                var label = new TextBlock
+                {
+                    Text = name + "  ·  checking…",
+                    FontSize = 12.5,
+                    TextWrapping = TextWrapping.Wrap,
+                    Foreground = Theme.Brush("Text3")
+                };
+                Grid.SetColumn(label, 1);
+                row.Children.Add(label);
+                Reqs.Children.Add(row);
+            }
         }
 
         public void Refresh(EngineState state)
@@ -29,9 +77,17 @@ namespace Alvoxa
             var online = 0;
             var inVoice = 0;
             var playing = 0;
+            var needsAttention = 0;
+            var accountNotices = new List<string>();
             var servers = new System.Collections.Generic.HashSet<string>();
             foreach (var account in state.Accounts)
             {
+                if (!string.IsNullOrEmpty(account.Error))
+                {
+                    needsAttention++;
+                    var name = string.IsNullOrEmpty(account.Name) ? account.Id : account.Name;
+                    accountNotices.Add(name + ": " + account.Error);
+                }
                 if (account.LoggedIn)
                 {
                     online++;
@@ -57,17 +113,38 @@ namespace Alvoxa
             TileOnline.Text = online.ToString();
             TileVoice.Text = inVoice.ToString();
             TilePlaying.Text = playing.ToString();
+            TileRouting.Text = Routing(state).ToString();
             TileServers.Text = (servers.Count > 0 ? servers.Count : state.Guilds.Count).ToString();
             TileListen.Text = state.Listen != null && state.Listen.Active ? "1" : "0";
 
             // The line is about the accounts, not about the engine: this is
             // one program, so there is no "engine connected" banner to show.
-            EngineStatusText.Text = state.Accounts.Count == 0
+            var status = state.Accounts.Count == 0
                 ? "no accounts stored yet"
                 : online > 0
                     ? online + " of " + state.Accounts.Count + " account(s) online"
                     : state.Accounts.Count + " account(s) stored  ·  none connected";
-            EngineStatusDot.Background = Theme.Brush(online > 0 ? "Ok" : "Text3");
+            if (needsAttention > 0)
+            {
+                status += "  ·  " + needsAttention +
+                    (needsAttention == 1
+                        ? " account needs attention"
+                        : " accounts need attention");
+            }
+            EngineStatusText.Text = status;
+            EngineStatusDot.Background = Theme.Brush(needsAttention > 0
+                ? "Warn"
+                : online > 0 ? "Ok" : "Text3");
+            QuickAccountsButton.Content = needsAttention > 0
+                ? "Review accounts (" + needsAttention + ")"
+                : "Add account";
+            QuickAccountsButton.ToolTip = needsAttention > 0
+                ? "Open Accounts to review the reported account statuses. No account is disconnected automatically."
+                : "Open Accounts to add or manage accounts.";
+            AccountAttentionCard.Visibility = accountNotices.Count > 0
+                ? Visibility.Visible
+                : Visibility.Collapsed;
+            AccountAttentionDetails.Text = string.Join(Environment.NewLine, accountNotices.ToArray());
             EngineStatusUptime.Text = state.UptimeText.Length == 0 ? "up 0:00" : "up " + state.UptimeText;
             EngineStatusAccounts.Text = ShortPath(state.AccountsFile);
 
@@ -76,7 +153,9 @@ namespace Alvoxa
                 BetaChip.Text = "BETA " + state.Version;
             }
 
-            if (!_requirementsBuilt)
+            var capabilitiesPending = state.Capabilities != null &&
+                                      state.Capabilities.ContainsKey("_pending");
+            if (!_requirementsBuilt && !capabilitiesPending)
             {
                 BuildRequirements(state.Capabilities);
                 _requirementsBuilt = true;
@@ -118,6 +197,22 @@ namespace Alvoxa
         private void OnQuickListen(object sender, RoutedEventArgs e)
         {
             Go("Live Listen");
+        }
+
+        private async void OnLeaveAllVoice(object sender, RoutedEventArgs e)
+        {
+            if (!Ui.Ask("Everyone leave voice?",
+                        "Every account currently in a voice channel leaves it. Accounts stay connected.",
+                        "All leave", "Stay"))
+            {
+                return;
+            }
+
+            var reply = await Ui.Run("voice.leave", Json.New(), "could not leave voice");
+            if (reply != null)
+            {
+                Ui.Tell(Json.Get(reply, "message", "Leaving voice…"));
+            }
         }
 
         private void OnQuickReactions(object sender, RoutedEventArgs e)
@@ -212,6 +307,13 @@ namespace Alvoxa
         {
             Reqs.Children.Clear();
 
+            var checkError = Text(capabilities, "_check_error");
+            if (checkError.Length > 0)
+            {
+                AddNote("Could not check installed capabilities: " + checkError);
+                return;
+            }
+
             AddRequirement("Python", Text(capabilities, "python"));
             AddRequirement("discord.py-self", Text(capabilities, "discord"));
             AddRequirement("Voice encryption (DAVE)", Text(capabilities, "davey"));
@@ -221,6 +323,20 @@ namespace Alvoxa
             AddRequirement("ffmpeg", Text(capabilities, "ffmpeg").Length > 0
                 ? "available"
                 : "missing");
+
+            // yt-dlp is optional: without it local files still play, but page
+            // links (YouTube, Spotify, Apple) cannot be turned into audio.
+            var ytdlp = Text(capabilities, "ytdlp");
+            if (ytdlp.Length > 0)
+            {
+                AddRequirement("Music links (yt-dlp)", ytdlp);
+            }
+            else
+            {
+                AddNote("yt-dlp is not installed, so YouTube/Spotify/Apple " +
+                        "links are turned away. Local MP3, WAV, OGG, FLAC and " +
+                        "MP4 files still play. Run Alvoxa.bat to install it.");
+            }
 
             var missing = new List<string>();
             if (!Healthy(capabilities, "discord"))
@@ -302,6 +418,30 @@ namespace Alvoxa
                 return (bool)raw ? "yes" : "";
             }
             return Json.Str(raw, "").Trim();
+        }
+
+        /// <summary>How many accounts are being driven by a route right now.
+        /// The engine writes the step into the account's note, so this is the
+        /// same information the routing cards show, counted.</summary>
+        private static int Routing(EngineState state)
+        {
+            var count = 0;
+            if (state == null)
+            {
+                return count;
+            }
+            foreach (var account in state.Accounts)
+            {
+                var note = account.Note ?? "";
+                if (note.StartsWith("Route ") || note.StartsWith("Spam ") ||
+                    note.StartsWith("Play & leave ") ||
+                    note.StartsWith("Starting route") ||
+                    note.StartsWith("Waiting "))
+                {
+                    count++;
+                }
+            }
+            return count;
         }
 
         private static bool Healthy(Dictionary<string, object> capabilities, string key)
