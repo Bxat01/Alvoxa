@@ -20,6 +20,14 @@ namespace Alvoxa
         public const string MinimiseToTrayKey = "minimise_to_tray";
         public const string RailKey = "rail_collapsed";
 
+        // The floating Quick Bar: which buttons it shows, where it sits, and
+        // whether it is folded or hidden.
+        public const string QuickBarKeysKey = "quickbar_actions";
+        public const string QuickBarXKey = "quickbar_x";
+        public const string QuickBarYKey = "quickbar_y";
+        public const string QuickBarCollapsedKey = "quickbar_collapsed";
+        public const string QuickBarHiddenKey = "quickbar_hidden";
+
         public static string FilePath
         {
             get
