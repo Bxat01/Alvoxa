@@ -3,8 +3,8 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Alvoxa Settings"
         Icon="/Assets/alvoxa.ico"
-        Width="620" Height="600"
-        MinWidth="560" MinHeight="520"
+        Width="760" Height="720"
+        MinWidth="640" MinHeight="580"
         WindowStyle="None"
         ResizeMode="CanResize"
         Background="{DynamicResource Bg0}"
@@ -90,12 +90,39 @@
             </Grid>
           </Border>
 
+          <Border Style="{StaticResource Card}" Margin="0,12,0,0">
+            <Grid>
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+              </Grid.ColumnDefinitions>
+              <StackPanel Grid.Column="0" Margin="0,0,14,0">
+                <TextBlock Text="Quick actions bar" Style="{StaticResource TRow}"
+                           FontWeight="SemiBold" />
+                <TextBlock Style="{StaticResource TCap}" Margin="0,4,0,0"
+                           TextWrapping="Wrap"
+                           Text="The floating bar can be dragged anywhere over the window. Right-click it to choose which buttons it shows." />
+              </StackPanel>
+              <StackPanel Grid.Column="1" Orientation="Horizontal"
+                          VerticalAlignment="Center">
+                <Button Content="Show"
+                        Style="{StaticResource Btn}" Padding="14,0"
+                        Click="OnShowQuickBar" />
+                <Button Content="Reset"
+                        Style="{StaticResource Btn}" Padding="14,0"
+                        Margin="8,0,0,0"
+                        ToolTip="Put the bar back at its default spot with the default buttons"
+                        Click="OnResetQuickBar" />
+              </StackPanel>
+            </Grid>
+          </Border>
+
           <!-- ========================================================
                Where things are kept
                ======================================================== -->
           <TextBlock Text="Files" Style="{StaticResource TSection}" Margin="0,22,0,0" />
           <TextBlock Style="{StaticResource TBody}" Margin="0,4,0,12"
-                     Text="Tokens stay on this machine. Displayed images come from their source and are not saved to disk." />
+                     Text="Tokens stay on this machine. Emoji and pictures are cached on disk so they load instantly the next time; nothing leaves your PC." />
 
           <Border Style="{StaticResource Card}">
             <StackPanel>
@@ -113,6 +140,9 @@
                         Padding="14,0" Click="OnOpenFolder" />
                 <Button Content="Open the log" Style="{StaticResource Btn}"
                         Padding="14,0" Margin="8,0,0,0" Click="OnOpenLog" />
+                <Button Content="How to use (docs)" Style="{StaticResource Btn}"
+                        Padding="14,0" Margin="8,0,0,0" Click="OnOpenDocs"
+                        ToolTip="The full guide: routing, logic, terminal commands, music, friends" />
               </StackPanel>
 
               <TextBlock Text="Copy Me download layout" Style="{StaticResource TRow}"
@@ -124,6 +154,40 @@
                       Style="{StaticResource Btn}" Padding="14,0"
                       HorizontalAlignment="Left" Margin="0,10,0,0"
                       Click="OnResetDownloadLayout" />
+
+              <TextBlock Text="Image cache" Style="{StaticResource TRow}"
+                         FontWeight="SemiBold" Margin="0,18,0,0" />
+              <TextBlock Style="{StaticResource TCap}"
+                         Margin="0,4,0,0" TextWrapping="Wrap"
+                         Text="Emoji, stickers and posted pictures are kept on disk so a server opens instantly the second time." />
+              <Button Content="Clear the image cache"
+                      Style="{StaticResource Btn}" Padding="14,0"
+                      HorizontalAlignment="Left" Margin="0,10,0,0"
+                      Click="OnClearImageCache"
+                      ToolTip="Deletes the cached pictures. They download again next time." />
+
+              <TextBlock Text="Backup everything" Style="{StaticResource TRow}"
+                         FontWeight="SemiBold" Margin="0,18,0,0" />
+              <TextBlock x:Name="BackupHint" Style="{StaticResource TCap}"
+                         Margin="0,4,0,0" TextWrapping="Wrap"
+                         Text="One file with the accounts, the per-account music, the routing maps and the window settings. Keep it somewhere safe: it contains the tokens." />
+              <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                <Button Content="Save everything…" Style="{StaticResource Btn}"
+                        Padding="14,0" Click="OnExportSettings"
+                        ToolTip="Write one .zip with every setting" />
+                <Button Content="Restore from a file…" Style="{StaticResource Btn}"
+                        Padding="14,0" Margin="8,0,0,0" Click="OnImportSettings"
+                        ToolTip="Put the settings from a backup file back" />
+              </StackPanel>
+
+              <CheckBox x:Name="AutosaveCheck"
+                        Content="Autosave the routing map every 8 seconds"
+                        Margin="0,18,0,0"
+                        Checked="OnAutosaveChanged"
+                        Unchecked="OnAutosaveChanged" />
+              <TextBlock Style="{StaticResource TCap}" Margin="0,4,0,0"
+                         TextWrapping="Wrap"
+                         Text="Ctrl+S still saves immediately. Turning this off stops the background save only." />
             </StackPanel>
           </Border>
 
@@ -177,6 +241,14 @@
             <StackPanel>
               <TextBlock x:Name="EngineLine" Style="{StaticResource TBody}" TextWrapping="Wrap" />
               <TextBlock x:Name="VersionLine" Style="{StaticResource TCap}" Margin="0,8,0,0" />
+              <WrapPanel Margin="0,12,0,0" VerticalAlignment="Center">
+                <TextBlock Text="GitHub:" Style="{StaticResource TCap}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                <Button Content="Bxat01/Alvoxa"
+                        Style="{StaticResource BtnFlat}"
+                        Padding="10,4" MinHeight="28"
+                        Click="OnOpenGitHub"
+                        ToolTip="https://github.com/Bxat01/Alvoxa" />
+              </WrapPanel>
             </StackPanel>
           </Border>
 
