@@ -19,6 +19,35 @@ namespace Alvoxa
         public string Url { get; set; }
         public string Ext { get; set; }
 
+        /// <summary>True for GIF and APNG assets; the preview animates and
+        /// the tile carries a badge so animated files are obvious.</summary>
+        public bool Animated { get; set; }
+
+        /// <summary>Discord's sticker format number (1 png, 2 apng, 4 gif).</summary>
+        public int Format { get; set; }
+
+        public string Badge
+        {
+            get
+            {
+                if (!Animated)
+                {
+                    return "";
+                }
+                return Format == 2 ? "APNG" : "GIF";
+            }
+        }
+
+        public string ToolTipText
+        {
+            get
+            {
+                var kind = Kind == "sticker" ? "Sticker" : "Emoji";
+                return kind + "  ·  " + FileName +
+                       (Animated ? "  ·  animated" : "  ·  static");
+            }
+        }
+
         public string PreviewUrl
         {
             get
@@ -181,10 +210,41 @@ namespace Alvoxa
         public bool CanSticker { get; set; }
         public bool PermissionsKnown { get; set; }
         public bool IsSelected { get; set; }
+        public int EmojiUsed { get; set; }
+        public int EmojiLimit { get; set; }
+        public int EmojiLeft { get; set; }
+        public int StickerUsed { get; set; }
+        public int StickerLimit { get; set; }
+        public int StickerLeft { get; set; }
 
         public string Initial { get { return Initials.Of(Name); } }
         public Brush Avatar { get { return RowSync.Avatar(Name); } }
         public Brush InitialInk { get { return RowSync.AvatarInk(Name); } }
+
+        /// <summary>What is left before Discord refuses another upload.
+        /// -1 means the limit was not readable, so no promise is made.</summary>
+        public string SlotLabel
+        {
+            get
+            {
+                var parts = new List<string>();
+                if (EmojiLeft >= 0)
+                {
+                    parts.Add(EmojiLeft == 0
+                        ? "Emoji slots full"
+                        : EmojiLeft + " emoji slot" + (EmojiLeft == 1 ? "" : "s") +
+                          " left");
+                }
+                if (StickerLeft >= 0)
+                {
+                    parts.Add(StickerLeft == 0
+                        ? "Sticker slots full"
+                        : StickerLeft + " sticker slot" + (StickerLeft == 1 ? "" : "s") +
+                          " left");
+                }
+                return string.Join("  ·  ", parts);
+            }
+        }
 
         public string PermissionLabel
         {
