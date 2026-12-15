@@ -52,7 +52,7 @@ if "%MSBUILD%"=="" (
     echo   Install Visual Studio 2022 Build Tools with the ".NET desktop
     echo   build tools" workload, then run this again.
     echo.
-    pause
+    if not "%ALVOXA_QUIET%"=="1" pause
     exit /b 1
 )
 
@@ -65,7 +65,7 @@ if errorlevel 1 (
     echo.
     echo   The build failed - the errors are right above.
     echo.
-    pause
+    if not "%ALVOXA_QUIET%"=="1" pause
     exit /b 1
 )
 
