@@ -11,7 +11,8 @@
     in the message; the markup is kept behind the picture and comes back out
     when the message is sent.
   -->
-  <Border x:Name="Shell"
+  <Grid>
+    <Border x:Name="Shell"
           Background="{DynamicResource Bg0}"
           BorderBrush="{DynamicResource Line2}"
           BorderThickness="1"
@@ -53,6 +54,15 @@
                   VerticalAlignment="Bottom"
                   Margin="5,0,0,0">
         <local:EmojiPicker x:Name="Emojis" VerticalAlignment="Center" />
+        <Button x:Name="GifButton"
+                Content="GIF"
+                FontSize="10.5"
+                FontWeight="SemiBold"
+                Style="{StaticResource Btn}"
+                MinHeight="32" MinWidth="38"
+                Margin="4,0,0,0"
+                Click="OnGif"
+                ToolTip="Put a GIF link in the message" />
         <Button x:Name="AttachButton"
                 Content="&#x1F4CE;"
                 FontFamily="Segoe UI Emoji, Segoe UI"
@@ -64,5 +74,38 @@
                 ToolTip="Upload a picture, a clip or any file" />
       </StackPanel>
     </Grid>
-  </Border>
+    </Border>
+
+    <Popup x:Name="GifPopup"
+           Placement="Top"
+           PlacementTarget="{Binding ElementName=GifButton}"
+           StaysOpen="False"
+           AllowsTransparency="True"
+           PopupAnimation="Fade">
+      <Border Background="{DynamicResource Bg1}"
+              BorderBrush="{DynamicResource Line2}"
+              BorderThickness="1"
+              CornerRadius="9"
+              Padding="12"
+              Margin="0,0,0,6"
+              Width="290">
+        <StackPanel>
+          <TextBlock Text="GIF link"
+                     Style="{StaticResource TSection}" />
+          <TextBlock Style="{StaticResource TCap}"
+                     TextWrapping="Wrap"
+                     Margin="0,4,0,8"
+                     Text="Paste a GIF or picture link. Discord shows the picture when the message is sent." />
+          <TextBox x:Name="GifBox"
+                   MinHeight="32"
+                   Margin="0,0,0,8"
+                   Tag="https://…/something.gif" />
+          <Button Content="Put it in the message"
+                  Style="{StaticResource BtnPrimary}"
+                  MinHeight="32"
+                  Click="OnGifInsert" />
+        </StackPanel>
+      </Border>
+    </Popup>
+  </Grid>
 </UserControl>

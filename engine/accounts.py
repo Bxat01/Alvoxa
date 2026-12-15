@@ -56,15 +56,25 @@ class Account:
 
     # auto rejoin
     auto_rejoin: bool = False
+    # Presence ghost: connected (and in voice if asked), but shown as
+    # offline to everyone else.
+    ghost: bool = False
     last_intent_guild: Optional[str] = None
     last_intent_channel: Optional[str] = None
     last_intent_mute: bool = False
     last_intent_deaf: bool = False
+    follow_voice_moves: bool = False
 
     # ---------------------------------------------------------------- disk
     def to_dict(self) -> dict:
-        """What actually goes into accounts.json - nothing else."""
-        return {"id": self.id, "name": self.name, "token": self.token}
+        """What actually goes into accounts.json.
+
+        The token is the only secret here; the id, label, user id and avatar
+        hash are kept beside it so an account that is not connected yet still
+        shows its own picture instead of a coloured pair of initials.
+        """
+        return {"id": self.id, "name": self.name, "token": self.token,
+                "user_id": self.user_id, "avatar": self.avatar}
 
     # ------------------------------------------------------------ protocol
     def voice_dict(self) -> dict:
@@ -97,6 +107,7 @@ class Account:
             "error": self.error,
             "note": self.note,
             "auto_rejoin": bool(self.auto_rejoin),
+            "ghost": bool(self.ghost),
             "in_voice": bool(self.voice_channel_id),
             "voice": self.voice_dict(),
             "guilds": [{"id": gid, "name": name,
@@ -142,6 +153,8 @@ def load_accounts(path: Optional[str] = None) -> List[Account]:
             id=str(entry.get("id") or uuid.uuid4().hex[:8]),
             name=str(entry.get("name") or "Account"),
             token=token,
+            user_id=str(entry.get("user_id") or ""),
+            avatar=str(entry.get("avatar") or ""),
         ))
     if legacy and out:
         # Migrate on the first successful read so the plain text goes away.

@@ -1,7 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Net;
+using System.Net.Http;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Media;
@@ -10,41 +11,31 @@ using System.Windows.Media.Imaging;
 namespace Alvoxa
 {
     /// <summary>
-    /// Account and member pictures, fetched once and then kept.
+    /// Account and member pictures, fetched from Discord and kept in memory.
     ///
     /// Discord gives an avatar as a hash, not a URL, so the address is built
     /// here - the same picture Discord itself would show, including the
-    /// default one when an account has never set an avatar.  The file lives in
-    /// %LOCALAPPDATA%\Alvoxa\avatars.  Nothing is uploaded anywhere.
+    /// default one when an account has never set an avatar. Nothing is written
+    /// to disk.
     /// </summary>
     public static class AvatarImages
     {
+        private const long MaxBytes = 4L * 1024 * 1024;
+        private static readonly HttpClient Http = CreateHttp();
+        private static readonly SemaphoreSlim DownloadGate = new SemaphoreSlim(6);
         private static readonly Dictionary<string, ImageSource> Ready =
             new Dictionary<string, ImageSource>();
-        private static readonly HashSet<string> Failed = new HashSet<string>();
+        private static readonly Dictionary<string, DateTime> Failed =
+            new Dictionary<string, DateTime>();
         private static readonly Dictionary<string, List<Action<ImageSource>>> Waiting =
             new Dictionary<string, List<Action<ImageSource>>>();
         private static readonly object Gate = new object();
-        private static string _folder;
 
-        private static string Folder()
+        private static HttpClient CreateHttp()
         {
-            if (_folder != null)
-            {
-                return _folder;
-            }
-            var root = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-            _folder = Path.Combine(root, "Alvoxa", "avatars");
-            try
-            {
-                Directory.CreateDirectory(_folder);
-            }
-            catch (Exception)
-            {
-                // A read-only profile just means the picture is fetched again
-                // next time; not worth telling anyone about.
-            }
-            return _folder;
+            var client = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
+            client.DefaultRequestHeaders.UserAgent.ParseAdd("Alvoxa/0.0.5");
+            return client;
         }
 
         /// <summary>Discord's own address for a picture - a user's, or a
@@ -123,16 +114,6 @@ namespace Alvoxa
             return (guild ? "g/" : "u/") + userId + "/" + Clean(hash);
         }
 
-        private static string FileOf(string userId, string hash, bool guild)
-        {
-            var clean = Clean(hash).Replace("/", "_");
-            if (clean.Length == 0)
-            {
-                clean = "default";
-            }
-            return Path.Combine(Folder(), (guild ? "g-" : "u-") + userId + "-" + clean + ".img");
-        }
-
         /// <summary>The picture if we already have it, otherwise null.</summary>
         public static ImageSource Cached(string userId, string hash)
         {
@@ -154,12 +135,17 @@ namespace Alvoxa
                 {
                     return found;
                 }
-                if (Failed.Contains(key))
+                DateTime retryAt;
+                if (Failed.TryGetValue(key, out retryAt))
                 {
-                    return null;
+                    if (retryAt > DateTime.UtcNow)
+                    {
+                        return null;
+                    }
+                    Failed.Remove(key);
                 }
             }
-            return FromDisk(userId, hash, key, guild);
+            return null;
         }
 
         /// <summary>Ask for a picture; <paramref name="ready"/> gets it (or null).</summary>
@@ -190,10 +176,15 @@ namespace Alvoxa
                     ready(Ready[key]);
                     return;
                 }
-                if (Failed.Contains(key))
+                DateTime retryAt;
+                if (Failed.TryGetValue(key, out retryAt))
                 {
-                    ready(null);
-                    return;
+                    if (retryAt > DateTime.UtcNow)
+                    {
+                        ready(null);
+                        return;
+                    }
+                    Failed.Remove(key);
                 }
                 List<Action<ImageSource>> waiting;
                 if (Waiting.TryGetValue(key, out waiting))
@@ -204,45 +195,70 @@ namespace Alvoxa
                 Waiting[key] = new List<Action<ImageSource>> { ready };
             }
 
-            var path = FileOf(userId, hash, guild);
             var url = UrlOf(userId, hash, 128, guild);
-            Task.Run(delegate
+            Task.Run(async delegate
             {
-                var image = Download(url, path);
+                var image = await Download(url).ConfigureAwait(false);
                 Deliver(key, image);
             });
         }
 
-        private static ImageSource Download(string url, string path)
+        private static async Task<ImageSource> Download(string url)
         {
+            await DownloadGate.WaitAsync().ConfigureAwait(false);
             try
             {
-                byte[] data = null;
-                if (File.Exists(path))
+                for (var attempt = 0; attempt < 2; attempt++)
                 {
-                    data = File.ReadAllBytes(path);
-                }
-                else
-                {
-                    using (var client = new WebClient())
-                    {
-                        client.Headers["User-Agent"] = "Alvoxa";
-                        data = client.DownloadData(url);
-                    }
                     try
                     {
-                        File.WriteAllBytes(path, data);
+                        using (var response = await Http.GetAsync(
+                            url,
+                            HttpCompletionOption.ResponseHeadersRead).ConfigureAwait(false))
+                        {
+                            var status = (int)response.StatusCode;
+                            if (!response.IsSuccessStatusCode)
+                            {
+                                if (attempt == 0 && (status == 429 || status >= 500))
+                                {
+                                    await Task.Delay(500).ConfigureAwait(false);
+                                    continue;
+                                }
+                                return null;
+                            }
+
+                            var contentLength = response.Content.Headers.ContentLength;
+                            if (contentLength.HasValue && contentLength.Value > MaxBytes)
+                            {
+                                return null;
+                            }
+                            var data = await response.Content.ReadAsByteArrayAsync()
+                                .ConfigureAwait(false);
+                            return data.LongLength <= MaxBytes ? Decode(data) : null;
+                        }
                     }
-                    catch (Exception)
+                    catch (HttpRequestException)
                     {
-                        // Not being able to keep it is not a reason not to show it.
+                        if (attempt == 1)
+                        {
+                            return null;
+                        }
+                        await Task.Delay(500).ConfigureAwait(false);
+                    }
+                    catch (TaskCanceledException)
+                    {
+                        if (attempt == 1)
+                        {
+                            return null;
+                        }
+                        await Task.Delay(500).ConfigureAwait(false);
                     }
                 }
-                return Decode(data);
-            }
-            catch (Exception)
-            {
                 return null;
+            }
+            finally
+            {
+                DownloadGate.Release();
             }
         }
 
@@ -268,34 +284,6 @@ namespace Alvoxa
             }
         }
 
-        private static ImageSource FromDisk(string userId, string hash, string key, bool guild)
-        {
-            var path = FileOf(userId, hash, guild);
-            if (!File.Exists(path))
-            {
-                return null;
-            }
-            byte[] data;
-            try
-            {
-                data = File.ReadAllBytes(path);
-            }
-            catch (Exception)
-            {
-                return null;
-            }
-            var image = Decode(data);
-            if (image == null)
-            {
-                return null;
-            }
-            lock (Gate)
-            {
-                Ready[key] = image;
-            }
-            return image;
-        }
-
         private static void Deliver(string key, ImageSource image)
         {
             List<Action<ImageSource>> waiting;
@@ -305,10 +293,11 @@ namespace Alvoxa
                 Waiting.Remove(key);
                 if (image == null)
                 {
-                    Failed.Add(key);
+                    Failed[key] = DateTime.UtcNow.AddMinutes(2);
                 }
                 else
                 {
+                    Failed.Remove(key);
                     Ready[key] = image;
                 }
             }

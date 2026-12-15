@@ -1,6 +1,17 @@
 # Alvoxa runtime dependency.
 #
-# One package is enough: discord.py-self provides the client *and* the voice
-# extra, which pulls in the libopus bindings (discord.opus) plus "davey", the
-# library that decrypts Discord's DAVE / E2EE voice frames.
-discord.py-self[voice]>=2.1.0
+# Go Live support is not in the latest PyPI release yet. This pinned upstream
+# development build provides the VoiceClient extension required by native voice.
+discord.py-self[voice] @ git+https://github.com/dolfies/discord.py-self.git@2ba64a9a997e151a9c259984e0a179b1fdf4aff4
+
+# FFmpeg is bundled with packaged builds for audio and screen-share media.
+imageio-ffmpeg>=0.5.1
+
+# Install separately with --no-deps: its published dependency constraint is
+# newer than the compatible upstream development build pinned above.
+# The launch and packaging scripts install discord-native-voice==0.1.1.
+
+# Optional, but strongly recommended: resolves YouTube, Spotify and Apple
+# Music links into a media stream the accounts can play.  Without it the app
+# still plays local files and direct media URLs.
+yt-dlp>=2024.1.0

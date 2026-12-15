@@ -1,0 +1,415 @@
+<UserControl x:Class="Alvoxa.MusicPlayerView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:Alvoxa">
+  <Grid Margin="28,24,28,24">
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="*" />
+    </Grid.RowDefinitions>
+
+    <Grid Grid.Row="0">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="Auto" />
+      </Grid.ColumnDefinitions>
+      <StackPanel Grid.Column="0">
+        <TextBlock Text="Music" Style="{StaticResource TPage}" />
+        <TextBlock x:Name="Subtitle"
+                   Style="{StaticResource TBody}"
+                   Margin="0,7,0,0"
+                   TextWrapping="Wrap"
+                   Text="Choose accounts and a voice channel, then play a local track, media link, or a full playlist. The player shows when it is joining, downloading, and playing." />
+      </StackPanel>
+      <StackPanel Grid.Column="1"
+                  Orientation="Horizontal"
+                  VerticalAlignment="Center">
+        <Button Content="&#x25A0;  Stop"
+                Style="{StaticResource BtnStop}"
+                MinHeight="36" Padding="14,0"
+                Click="OnStop"
+                ToolTip="Stop the music on every account" />
+        <Button x:Name="PlayButton"
+                Content="&#x25B6;  Play here"
+                Style="{StaticResource BtnStart}"
+                MinHeight="36" Padding="18,0"
+                Margin="8,0,0,0"
+                Click="OnPlay"
+                ToolTip="Join the selected voice channel, then play the chosen track or playlist" />
+      </StackPanel>
+    </Grid>
+
+    <Grid Grid.Row="1" Margin="0,18,0,0">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="340" />
+        <ColumnDefinition Width="14" />
+        <ColumnDefinition Width="*" />
+      </Grid.ColumnDefinitions>
+
+      <!-- ============================================================
+           Who, and where
+           ============================================================ -->
+      <Grid Grid.Column="0">
+        <Grid.RowDefinitions>
+          <RowDefinition Height="*" MinHeight="110" />
+          <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <Border Grid.Row="0" Style="{StaticResource Card}" Padding="12">
+          <DockPanel LastChildFill="True">
+            <TextBlock DockPanel.Dock="Top"
+                       Text="Accounts"
+                       Style="{StaticResource TSection}"
+                       Margin="0,0,0,4" />
+            <TextBlock DockPanel.Dock="Top"
+                       Style="{StaticResource TCap}"
+                       Margin="0,0,0,10"
+                       TextWrapping="Wrap"
+                       Text="Tick the accounts. Play here moves them to the selected voice channel first." />
+            <local:AccountPicker x:Name="Picker" />
+          </DockPanel>
+        </Border>
+
+        <Border Grid.Row="1" Style="{StaticResource Card}" Margin="0,14,0,0" Padding="12">
+          <StackPanel>
+            <TextBlock Text="Where"
+                       Style="{StaticResource TSection}"
+                       Margin="0,0,0,8" />
+            <TextBlock Style="{StaticResource TCap}"
+                       Margin="0,0,0,4"
+                       Text="Server" />
+            <ComboBox x:Name="ServerBox"
+                      Height="30"
+                      Margin="0,0,0,8"
+                      DisplayMemberPath="Name"
+                      SelectionChanged="OnServerChanged"
+                      ToolTip="The server whose voice channels are listed" />
+            <TextBlock Style="{StaticResource TCap}"
+                       Margin="0,0,0,4"
+                       Text="Voice channel" />
+            <ComboBox x:Name="ChannelBox"
+                      Height="30"
+                      DisplayMemberPath="Name"
+                      ToolTip="Where the ticked accounts should be" />
+            <TextBlock x:Name="ChannelStatus"
+                       Style="{StaticResource TCap}"
+                       Margin="0,5,0,0"
+                       TextWrapping="Wrap" />
+            <CheckBox x:Name="LoopBox"
+                      Content="Loop forever"
+                      Margin="0,12,0,0"
+                      Checked="OnLoopChanged"
+                      Unchecked="OnLoopChanged"
+                      ToolTip="Repeat this track, or repeat the complete playlist after its last item" />
+          </StackPanel>
+        </Border>
+      </Grid>
+
+      <!-- ============================================================
+           What
+           ============================================================ -->
+      <Border Grid.Column="2" Style="{StaticResource Card}" Padding="16">
+        <Grid>
+          <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+          </Grid.RowDefinitions>
+
+          <StackPanel Grid.Row="0">
+            <TextBlock Text="Source"
+                       Style="{StaticResource TSection}" />
+            <TextBlock Style="{StaticResource TCap}"
+                       Margin="0,4,0,10"
+                       TextWrapping="Wrap"
+                       Text="Choose a file, paste a media link, or type a song title to search. YouTube playlist links download and play every item in order; Loop repeats the whole playlist." />
+          </StackPanel>
+
+          <Grid Grid.Row="1">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="Auto" />
+              <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBox x:Name="SourceBox"
+                     Grid.Column="0"
+                     MinHeight="34"
+                     Tag="paste a link or type a song title"
+                     TextChanged="OnSourceChanged" />
+            <Button Grid.Column="1"
+                    Content="Browse"
+                    Style="{StaticResource Btn}"
+                    MinHeight="34" Padding="14,0"
+                    Margin="8,0,0,0"
+                    Click="OnBrowse"
+                    ToolTip="Choose a file from this PC" />
+            <Button Grid.Column="2"
+                    Content="Add a song…"
+                    Style="{StaticResource Btn}"
+                    MinHeight="34" Padding="14,0"
+                    Margin="8,0,0,0"
+                    Click="OnAddSong"
+                    ToolTip="Choose a file, paste a link or search a title" />
+          </Grid>
+
+          <WrapPanel Grid.Row="2" Margin="0,14,0,10">
+            <Button Content="Save as default"
+                    Style="{StaticResource BtnFlat}"
+                    MinHeight="30" Padding="12,0"
+                    Margin="0,0,8,6"
+                    Click="OnSaveDefault"
+                    ToolTip="Remember this source, server and channel for next time" />
+            <Button Content="Hear here"
+                    Style="{StaticResource BtnFlat}"
+                    MinHeight="30" Padding="12,0"
+                    Margin="0,0,8,6"
+                    Click="OnHear"
+                    ToolTip="Play the file on this PC to check it" />
+            <Button Content="Clear source"
+                    Style="{StaticResource BtnFlat}"
+                    MinHeight="30" Padding="12,0"
+                    Margin="8,0,0,0"
+                    Click="OnClearSource"
+                    ToolTip="Clear the selected file or link" />
+            <TextBlock x:Name="Hint"
+                     Style="{StaticResource TCap}"
+                     VerticalAlignment="Center"
+                     Margin="12,0,0,6"
+                     Text="" />
+          </WrapPanel>
+
+          <Border Grid.Row="3"
+                  Background="{DynamicResource Bg2}"
+                  BorderBrush="{DynamicResource Line}"
+                  BorderThickness="1"
+                  CornerRadius="10"
+                  Margin="0,0,0,10"
+                  ClipToBounds="True">
+            <Grid>
+              <!-- The cover is repeated behind the text as a faint banner,
+                   the way a now-playing header looks in a music app. -->
+              <Image x:Name="NowPlayingBanner"
+                     Stretch="UniformToFill"
+                     Opacity="0.20"
+                     IsHitTestVisible="False" />
+              <Border Background="{DynamicResource Bg2}" Opacity="0.72" />
+              <Grid Margin="14,12,14,12">
+                <Grid.RowDefinitions>
+                  <RowDefinition Height="Auto" />
+                  <RowDefinition Height="Auto" />
+                  <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <!-- Only the cover, the song and the artist. -->
+                <Grid Grid.Row="0">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="84" />
+                    <ColumnDefinition Width="*" />
+                  </Grid.ColumnDefinitions>
+                  <Border Grid.Column="0"
+                          Width="80" Height="80"
+                          CornerRadius="7"
+                          Background="{DynamicResource Bg1}"
+                          ClipToBounds="True">
+                    <Grid>
+                      <TextBlock Text="&#x266B;"
+                                 FontSize="26"
+                                 Foreground="{DynamicResource Text3}"
+                                 HorizontalAlignment="Center"
+                                 VerticalAlignment="Center" />
+                      <Image x:Name="NowPlayingCover" Stretch="UniformToFill" />
+                    </Grid>
+                  </Border>
+                  <StackPanel Grid.Column="1"
+                              Margin="12,0,0,0"
+                              VerticalAlignment="Center">
+                    <TextBlock x:Name="NowTitle"
+                               FontSize="20"
+                               FontWeight="SemiBold"
+                               TextTrimming="CharacterEllipsis"
+                               Foreground="{DynamicResource Text}"
+                               Text="Nothing playing" />
+                    <TextBlock x:Name="NowArtist"
+                               Style="{StaticResource TCap}"
+                               FontSize="12"
+                               TextTrimming="CharacterEllipsis"
+                               Margin="0,4,0,0"
+                               Text="Choose a source and press play." />
+                  </StackPanel>
+                </Grid>
+
+                <ProgressBar x:Name="LoadProgress"
+                             Grid.Row="1"
+                             Height="4"
+                             Margin="0,8,0,0"
+                             IsIndeterminate="True"
+                             Visibility="Collapsed" />
+
+                <!-- Spotify-style transport: seek, time, previous, play/stop,
+                     next, and the one-line status. -->
+                <Grid Grid.Row="2" Margin="0,10,0,0">
+                  <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                  </Grid.RowDefinitions>
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                  </Grid.ColumnDefinitions>
+
+                  <TextBlock x:Name="SeekElapsed"
+                             Grid.Row="0" Grid.Column="0"
+                             Style="{StaticResource TCap}"
+                             Width="38"
+                             Text="0:00" />
+                  <Slider x:Name="SeekSlider"
+                          Grid.Row="0" Grid.Column="1"
+                          Minimum="0"
+                          Maximum="0"
+                          Value="0"
+                          Height="22"
+                          SmallChange="1"
+                          LargeChange="10"
+                          IsMoveToPointEnabled="True"
+                          ValueChanged="OnSeekMoved"
+                          ToolTip="Drag to seek through the current track" />
+                  <TextBlock x:Name="SeekTotal"
+                             Grid.Row="0" Grid.Column="2"
+                             Style="{StaticResource TCap}"
+                             Width="38"
+                             TextAlignment="Right"
+                             Text="0:00" />
+
+                  <Grid Grid.Row="1" Grid.ColumnSpan="3" Margin="0,6,0,0">
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="Auto" />
+                      <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0" Orientation="Horizontal">
+                      <Button x:Name="PreviousButton"
+                              Content="&#xE892;"
+                              FontFamily="Segoe MDL2 Assets"
+                              Style="{StaticResource BtnFlat}"
+                              Width="34" Height="34" Padding="0"
+                              Click="OnPrevious"
+                              ToolTip="Previous track in your library" />
+                      <Button x:Name="PlayStopButton"
+                              Content="&#xE768;"
+                              FontFamily="Segoe MDL2 Assets"
+                              FontSize="16"
+                              Style="{StaticResource Btn}"
+                              Width="44" Height="40"
+                              Padding="0"
+                              Margin="6,0,0,0"
+                              Click="OnPlayStop"
+                              ToolTip="Play the selected source, or stop every account" />
+                      <Button x:Name="NextButton"
+                              Content="&#xE893;"
+                              FontFamily="Segoe MDL2 Assets"
+                              Style="{StaticResource BtnFlat}"
+                              Width="34" Height="34" Padding="0"
+                              Margin="6,0,0,0"
+                              Click="OnNext"
+                              ToolTip="Next track in your library" />
+                    </StackPanel>
+                    <TextBlock Grid.Column="1"
+                               x:Name="PlaybackStatus"
+                               Style="{StaticResource TCap}"
+                               VerticalAlignment="Center"
+                               Margin="14,0,0,0"
+                               TextTrimming="CharacterEllipsis"
+                               Text="Choose a source, account, server and channel." />
+                  </Grid>
+                </Grid>
+              </Grid>
+            </Grid>
+          </Border>
+
+          <DockPanel Grid.Row="4" LastChildFill="True">
+            <Grid DockPanel.Dock="Top" Margin="0,4,0,6">
+              <TextBlock Text="Your music"
+                       Style="{StaticResource TSection}" />
+              <StackPanel Orientation="Horizontal"
+                          HorizontalAlignment="Right">
+                <Button x:Name="TracksTab"
+                        Content="Tracks"
+                        Tag="tracks"
+                        Style="{StaticResource BtnFlat}"
+                        Height="24" Padding="8,0"
+                        Click="OnLibraryTab"
+                        ToolTip="Every recent and favorite track" />
+                <Button x:Name="ArtistsTab"
+                        Content="Artists"
+                        Tag="artists"
+                        Style="{StaticResource BtnFlat}"
+                        Height="24" Padding="8,0"
+                        Margin="4,0,0,0"
+                        Click="OnLibraryTab"
+                        ToolTip="Tracks grouped by artist, with a profile for each" />
+                <Button x:Name="AlbumsTab"
+                        Content="Albums"
+                        Tag="albums"
+                        Style="{StaticResource BtnFlat}"
+                        Height="24" Padding="8,0"
+                        Margin="4,0,0,0"
+                        Click="OnLibraryTab"
+                        ToolTip="Tracks grouped by album, with a profile for each" />
+                <Button x:Name="PlaylistsTab"
+                        Content="Playlists"
+                        Tag="playlists"
+                        Style="{StaticResource BtnFlat}"
+                        Height="24" Padding="8,0"
+                        Margin="4,0,0,0"
+                        Click="OnLibraryTab"
+                        ToolTip="Playlist links you have used, with a profile for each" />
+                <Button Content="Clear recent"
+                        Style="{StaticResource BtnFlat}"
+                        Height="24" Padding="8,0"
+                        Margin="10,0,0,0"
+                        Click="OnClearHistory"
+                        ToolTip="Remove all recent items; favorites are kept" />
+              </StackPanel>
+            </Grid>
+            <Grid>
+              <ScrollViewer x:Name="TracksPane"
+                          VerticalScrollBarVisibility="Auto"
+                          HorizontalScrollBarVisibility="Disabled">
+                <StackPanel>
+                  <TextBlock Text="Favorites"
+                           Style="{StaticResource TCap}"
+                           Margin="0,0,0,4" />
+                  <StackPanel x:Name="FavoritesList" />
+                  <TextBlock Text="Recent"
+                           Style="{StaticResource TCap}"
+                           Margin="0,10,0,4" />
+                  <StackPanel x:Name="HistoryList">
+                    <TextBlock Style="{StaticResource TCap}"
+                             TextWrapping="Wrap"
+                             Text="Nothing played yet." />
+                  </StackPanel>
+                </StackPanel>
+              </ScrollViewer>
+
+              <ScrollViewer x:Name="GroupPane"
+                          VerticalScrollBarVisibility="Auto"
+                          HorizontalScrollBarVisibility="Disabled"
+                          Visibility="Collapsed">
+                <StackPanel x:Name="GroupList" />
+              </ScrollViewer>
+
+              <ScrollViewer x:Name="ProfilePane"
+                          VerticalScrollBarVisibility="Auto"
+                          HorizontalScrollBarVisibility="Disabled"
+                          Visibility="Collapsed">
+                <StackPanel x:Name="ProfileBody" />
+              </ScrollViewer>
+            </Grid>
+          </DockPanel>
+        </Grid>
+      </Border>
+    </Grid>
+  </Grid>
+</UserControl>

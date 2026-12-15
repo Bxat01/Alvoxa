@@ -57,6 +57,12 @@
       </StackPanel>
 
       <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+        <Button x:Name="QuickBarButton"
+                Content="&#xE945;"
+                Style="{StaticResource BtnCaption}"
+                Click="OnToggleQuickBar"
+                ToolTip="Show or hide the floating quick actions (Ctrl+Shift+Q)" />
+
         <Button x:Name="ThemeButton"
                 Content="&#xE706;"
                 Style="{StaticResource BtnCaption}"
@@ -124,17 +130,20 @@
             <Button x:Name="SettingsButton"
                     Click="OnSettings"
                     Style="{StaticResource Btn}"
-                    MinHeight="34"
+                    MinHeight="46"
+                    Padding="12,0"
                     HorizontalContentAlignment="Left"
                     ToolTip="Open the settings window">
               <StackPanel Orientation="Horizontal">
                 <TextBlock x:Name="SettingsIcon" Text="&#xE713;"
                            FontFamily="Segoe MDL2 Assets"
-                           FontSize="13"
-                           Margin="2,0,10,0"
+                           FontSize="19"
+                           Margin="2,0,12,0"
                            VerticalAlignment="Center"
                            Foreground="{DynamicResource Text3}" />
-                <TextBlock x:Name="SettingsLabel" Text="Settings" VerticalAlignment="Center" />
+                <TextBlock x:Name="SettingsLabel" Text="Settings"
+                           FontSize="13"
+                           VerticalAlignment="Center" />
               </StackPanel>
             </Button>
           </StackPanel>
@@ -181,6 +190,27 @@
             </ListBoxItem>
             <ListBoxItem>
               <StackPanel Orientation="Horizontal">
+                <TextBlock Text="&#xE77B;" FontFamily="Segoe MDL2 Assets" FontSize="14"
+                           Width="24" VerticalAlignment="Center" Foreground="{DynamicResource Text3}" />
+                <TextBlock Text="Friends" VerticalAlignment="Center" />
+              </StackPanel>
+            </ListBoxItem>
+            <ListBoxItem>
+              <StackPanel Orientation="Horizontal">
+                <TextBlock Text="&#xE8F2;" FontFamily="Segoe MDL2 Assets" FontSize="14"
+                           Width="24" VerticalAlignment="Center" Foreground="{DynamicResource Text3}" />
+                <TextBlock Text="DMs" VerticalAlignment="Center" />
+              </StackPanel>
+            </ListBoxItem>
+            <ListBoxItem>
+              <StackPanel Orientation="Horizontal">
+                <TextBlock Text="&#xE724;" FontFamily="Segoe MDL2 Assets" FontSize="14"
+                           Width="24" VerticalAlignment="Center" Foreground="{DynamicResource Text3}" />
+                <TextBlock Text="Spam DM" VerticalAlignment="Center" />
+              </StackPanel>
+            </ListBoxItem>
+            <ListBoxItem>
+              <StackPanel Orientation="Horizontal">
                 <TextBlock Text="&#xE8BD;" FontFamily="Segoe MDL2 Assets" FontSize="14"
                            Width="24" VerticalAlignment="Center" Foreground="{DynamicResource Text3}" />
                 <TextBlock Text="Mini Discord" VerticalAlignment="Center" />
@@ -191,6 +221,34 @@
                 <TextBlock Text="&#xE720;" FontFamily="Segoe MDL2 Assets" FontSize="14"
                            Width="24" VerticalAlignment="Center" Foreground="{DynamicResource Text3}" />
                 <TextBlock Text="Voice" VerticalAlignment="Center" />
+              </StackPanel>
+            </ListBoxItem>
+            <ListBoxItem>
+              <StackPanel Orientation="Horizontal">
+                <TextBlock Text="&#xE8AB;" FontFamily="Segoe MDL2 Assets" FontSize="14"
+                           Width="24" VerticalAlignment="Center" Foreground="{DynamicResource Text3}" />
+                <TextBlock Text="Mass Move" VerticalAlignment="Center" />
+              </StackPanel>
+            </ListBoxItem>
+            <ListBoxItem>
+              <StackPanel Orientation="Horizontal">
+                <TextBlock Text="&#xE716;" FontFamily="Segoe MDL2 Assets" FontSize="14"
+                           Width="24" VerticalAlignment="Center" Foreground="{DynamicResource Text3}" />
+                <TextBlock Text="Follow Me" VerticalAlignment="Center" />
+              </StackPanel>
+            </ListBoxItem>
+            <ListBoxItem>
+              <StackPanel Orientation="Horizontal">
+                <TextBlock Text="&#xE8D6;" FontFamily="Segoe MDL2 Assets" FontSize="14"
+                           Width="24" VerticalAlignment="Center" Foreground="{DynamicResource Text3}" />
+                <TextBlock Text="Music" VerticalAlignment="Center" />
+              </StackPanel>
+            </ListBoxItem>
+            <ListBoxItem>
+              <StackPanel Orientation="Horizontal">
+                <TextBlock Text="&#xE8D6;" FontFamily="Segoe MDL2 Assets" FontSize="14"
+                           Width="24" VerticalAlignment="Center" Foreground="{DynamicResource Text3}" />
+                <TextBlock Text="Music by account" VerticalAlignment="Center" />
               </StackPanel>
             </ListBoxItem>
             <ListBoxItem>
@@ -214,6 +272,20 @@
                 <TextBlock Text="Reactions" VerticalAlignment="Center" />
               </StackPanel>
             </ListBoxItem>
+            <ListBoxItem>
+              <StackPanel Orientation="Horizontal">
+                <TextBlock Text="&#xE896;" FontFamily="Segoe MDL2 Assets" FontSize="14"
+                           Width="24" VerticalAlignment="Center" Foreground="{DynamicResource Text3}" />
+                <TextBlock Text="Copy Me" VerticalAlignment="Center" />
+              </StackPanel>
+            </ListBoxItem>
+            <ListBoxItem>
+              <StackPanel Orientation="Horizontal">
+                <TextBlock Text="&#xE8C8;" FontFamily="Segoe MDL2 Assets" FontSize="14"
+                           Width="24" VerticalAlignment="Center" Foreground="{DynamicResource Text3}" />
+                <TextBlock Text="Paste Me" VerticalAlignment="Center" />
+              </StackPanel>
+            </ListBoxItem>
           </ListBox>
         </DockPanel>
       </Border>
@@ -232,21 +304,114 @@
                 BorderThickness="0,0,0,1"
                 Padding="20,12"
                 Visibility="Collapsed">
-          <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-            <TextBlock x:Name="EngineBannerText"
+          <Grid VerticalAlignment="Center">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock Grid.Column="0"
+                       x:Name="EngineBannerText"
                        Foreground="{DynamicResource DangerText}" FontSize="12.5"
                        TextWrapping="Wrap" VerticalAlignment="Center" />
-            <Button Content="Try again"
+            <Button Grid.Column="1"
+                    Content="Try again"
                     Style="{StaticResource Btn}"
                     Margin="14,0,0,0" Padding="12,0" MinHeight="28"
                     Click="OnRestartEngine" />
-          </StackPanel>
+          </Grid>
         </Border>
 
         <ContentControl x:Name="ContentHost"
                         Grid.Row="1"
                         Margin="0"
                         Focusable="False" />
+
+        <!-- ============================================================
+             Floating Quick Bar
+             A small palette of actions that can be dragged anywhere over
+             the page, folded away, hidden, and filled with whichever
+             buttons the user wants.  A Canvas with no background only
+             hit-tests its children, so the page underneath still works
+             everywhere the bar is not.
+             ============================================================ -->
+        <Canvas x:Name="QuickBarLayer"
+                Grid.Row="1"
+                Background="{x:Null}"
+                ClipToBounds="True">
+          <Border x:Name="QuickBar"
+                  Canvas.Left="24"
+                  Canvas.Top="24"
+                  Background="{DynamicResource Bg3}"
+                  BorderBrush="{DynamicResource Line2}"
+                  BorderThickness="1"
+                  CornerRadius="12"
+                  Padding="8"
+                  Opacity="0.97">
+            <Border.Effect>
+              <DropShadowEffect BlurRadius="22" ShadowDepth="5" Opacity="0.34" Color="Black" />
+            </Border.Effect>
+            <Grid>
+              <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+              </Grid.RowDefinitions>
+
+              <Grid x:Name="QuickBarHeader"
+                    Background="Transparent"
+                    Cursor="SizeAll"
+                    MouseLeftButtonDown="OnQuickBarDragStart"
+                    MouseMove="OnQuickBarDragMove"
+                    MouseLeftButtonUp="OnQuickBarDragEnd"
+                    ToolTip="Drag to move · right-click to choose the buttons">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="Auto" />
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="Auto" />
+                  <ColumnDefinition Width="Auto" />
+                  <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Grid.Column="0"
+                           Text="&#xE76F;"
+                           FontFamily="Segoe MDL2 Assets"
+                           FontSize="12"
+                           Foreground="{DynamicResource Text3}"
+                           VerticalAlignment="Center"
+                           Margin="2,0,7,0" />
+                <TextBlock Grid.Column="1"
+                           Text="QUICK ACTIONS"
+                           Style="{StaticResource TCap}"
+                           FontWeight="SemiBold"
+                           VerticalAlignment="Center" />
+                <Button x:Name="QuickBarPinButton"
+                        Grid.Column="2"
+                        Content="&#xE718;"
+                        FontFamily="Segoe MDL2 Assets"
+                        Style="{StaticResource BtnCaption}"
+                        Width="26" Height="26"
+                        Click="OnToggleQuickFloat"
+                        ToolTip="Float above every window, even when Alvoxa is minimised" />
+                <Button x:Name="QuickBarCollapseButton"
+                        Grid.Column="3"
+                        Content="&#xE70E;"
+                        Style="{StaticResource BtnCaption}"
+                        Width="26" Height="26"
+                        Click="OnQuickBarCollapse"
+                        ToolTip="Fold the buttons away" />
+                <Button Grid.Column="4"
+                        Content="&#xE711;"
+                        Style="{StaticResource BtnCaption}"
+                        Width="26" Height="26"
+                        Click="OnQuickBarHide"
+                        ToolTip="Hide the quick bar (Ctrl+Shift+Q shows it again)" />
+              </Grid>
+
+              <WrapPanel x:Name="QuickBarActions"
+                         Grid.Row="1"
+                         Margin="0,7,0,0"
+                         MaxWidth="380" />
+            </Grid>
+          </Border>
+        </Canvas>
       </Grid>
     </Grid>
 

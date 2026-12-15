@@ -1,9 +1,29 @@
-﻿# Changelog
+# Changelog
 
-Everything that changed from the **first version** of Alvoxa to the one in this
-repo today.
+All notable changes for **Alvoxa v0.0.5 (Beta)**.
 
-## v0.0.5
+## v0.0.5 (Beta)
+
+### Added
+- **Mini Discord Replies:** Reply directly to a specific message in any channel with a reply preview banner and Discord `message_reference` support.
+- **Blueprint Routing & Logic Boxes:** Visual node-and-wire canvas with `Stay`, `Move once`, `Cycle`, `Spam`, and `Play & leave` modes, undo/redo, dry-run preview, and a route terminal.
+- **Music by Account:** Per-account audio playback (local files or `yt-dlp` links) with independent volume, boost, and loop controls.
+- **Copy Me & Paste Me:** Preview, download (with customizable folder trees and animated GIF previews), and upload/clone server emojis and stickers.
+- **Friends & DMs:** View friends, incoming/outgoing requests, bulk Add Me, presence updates, and Direct Messages.
+
+### Fixed
+- **Voice & Small-Window UI:** Fixed `VoiceView`, `FriendsView`, `DmsView`, `ListenView`, `MusicPlayerView`, and `CopyMeView` layout clipping when the window is not maximized; enlarged `SettingsWindow` and added the `Bxat01/Alvoxa` GitHub link.
+- **Voice Listen & Encryption:** Reduced `Listen` load stalls by fixing DAVE peer probing (`int` user IDs + rate-limiting unknown SSRCs), caching transport ciphers (`aead_xchacha20_poly1305_rtpsize` / `aead_aes256_gcm_rtpsize`), and checking `discord.utils.MISSING` during voice handshake.
+- **Assets & Encoding:** Fixed animated GIF frame compositing, duplicate/reserved Windows filenames, UTF-8 engine pipe encoding, and `asset_limit` error handling.
+
+### Known Issues / In Development
+- **Follow Me:** Currently not working in v0.0.5; under investigation.
+- **Screen Share:** Removed from v0.0.5 for a future rework.
+- **Python Engine Speed:** Engine is currently Python-based; a Rust rewrite is planned for a future release.
+
+---
+
+## v0.0.5 (Earlier Build)
 
 - Fix `"engine could not be started"`: the desktop app now launches the bundled
   `AlvoxaEngine.exe` first and only falls back to a system Python, so end users
@@ -85,7 +105,7 @@ and speaks to it over a pipe. `Alvoxa.bat` is the file you double-click.
 
 ---
 
-## This round â€” the feedback pass (still `v0.0.3-beta`)
+## This round — the feedback pass (still `v0.0.3-beta`)
 
 A round of fixes and small features asked for after using the app, kept to the
 same two halves: `engine/` talks to Discord, `desktop/` draws.
@@ -104,7 +124,7 @@ same two halves: `engine/` talks to Discord, `desktop/` draws.
 ### Join Server
 
 - **Joining now says what happened, per account.** Every account gets a line that
-  goes from *joiningâ€¦* to either **Joined** or the engine's own reason it could
+  goes from *joining…* to either **Joined** or the engine's own reason it could
   not (`already in it`, a captcha, a denied invite). A ticker keeps it moving and
   a reply that never comes is called out after 25 seconds as *no answer yet*
   instead of leaving the page silent.
@@ -173,7 +193,7 @@ it changed the two halves: `engine/` still does the talking to Discord, and
 
 - **A padlock on the channels that are not for everyone.** A channel that the
   open account cannot see, or that Discord marks private, is listed with a small
-  ðŸ”’ above its name - the same place Discord puts it.
+  🔒 above its name - the same place Discord puts it.
 - **Hidden channels are hidden, and one button reveals them.** The eye button
   next to the server name keeps them out of the list by default; press it and
   they appear (with their padlock) and can be opened and read like any other.
@@ -308,8 +328,8 @@ it changed the two halves: `engine/` still does the talking to Discord, and
   app. It opens fast: the page paints its shell first and the data follows.
 - **Real categories and real channel types.** The channel list is built from
   what the server actually has - category names as they are written, and a
-  typed icon per channel: `#` text, ðŸ“¢ announcement, ðŸ”Š / ðŸŽ¤ voice, ðŸ’¬ / ðŸ“· /
-  ðŸ“‹ forum and media, ðŸ”‡ locked. Hidden permissions are drawn as they are
+  typed icon per channel: `#` text, 📢 announcement, 🔊 / 🎤 voice, 💬 / 📷 /
+  📋 forum and media, 🔇 locked. Hidden permissions are drawn as they are
   reported rather than guessed.
 - **Linked voice from the chat page.** The voice bar joins and leaves through
   the same `voice.*` commands the Voice page uses, so both pages always agree
@@ -446,9 +466,9 @@ it changed the two halves: `engine/` still does the talking to Discord, and
   bug reports. It is git-ignored, and it should stay that way.
 - **Nothing is uploaded.** There is no server. The app talks to Discord and to
   nothing else.
-- **Layout, one line each:** `engine/` Python Â· `desktop/` WPF Â· `docs/`
-  documentation and screenshots Â· `logos/` source art Â· `tools/` the build
-  fallback Â· `Alvoxa.bat` the thing you double-click.
+- **Layout, one line each:** `engine/` Python · `desktop/` WPF · `docs/`
+  documentation and screenshots · `logos/` source art · `tools/` the build
+  fallback · `Alvoxa.bat` the thing you double-click.
 
 
 ## [2026-10-18] - round four

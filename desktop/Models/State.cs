@@ -55,6 +55,7 @@ namespace Alvoxa
         public string Note;
         public string AvatarHash;
         public bool AutoRejoin;
+        public bool Ghost;
         public bool InVoice;
         public string VoiceGuildId;
         public string VoiceChannelId;
@@ -84,6 +85,7 @@ namespace Alvoxa
                 Note = Json.Get(map, "note"),
                 AvatarHash = Json.Get(map, "avatar"),
                 AutoRejoin = Json.GetFlag(map, "auto_rejoin"),
+                Ghost = Json.GetFlag(map, "ghost"),
                 InVoice = Json.GetFlag(map, "in_voice"),
                 VoiceChannelName = voice == null ? "" : Json.Get(voice, "channel_name"),
                 VoiceGuildId = voice == null ? "" : Json.Get(voice, "guild_id"),
@@ -107,6 +109,9 @@ namespace Alvoxa
     {
         public string Path;
         public string Name;
+        public string Thumbnail;
+        public string Artist;
+        public string Album;
         public double Position;
         public double Duration;
         public bool Running;
@@ -114,6 +119,14 @@ namespace Alvoxa
         public double Boost;
         public bool Loop;
         public int Playing;
+        public string PlaylistStatus = "";
+        public string PlaylistTitle = "";
+        public string PlaylistCurrent = "";
+        public string PlaylistError = "";
+        public int PlaylistCount;
+        public int PlaylistDownloaded;
+        public bool PlaylistLoop;
+        public string PlaylistUrl = "";
 
         public static PlaybackState Read(Dictionary<string, object> map)
         {
@@ -124,6 +137,9 @@ namespace Alvoxa
             }
             state.Path = Json.Get(map, "path");
             state.Name = Json.Get(map, "name");
+            state.Thumbnail = Json.Get(map, "thumbnail");
+            state.Artist = Json.Get(map, "artist");
+            state.Album = Json.Get(map, "album");
             state.Position = Json.GetNum(map, "position");
             state.Duration = Json.GetNum(map, "duration");
             state.Running = Json.GetFlag(map, "running");
@@ -133,6 +149,18 @@ namespace Alvoxa
             state.Boost = Json.GetNum(map, "boost", 1.0);
             state.Loop = Json.GetFlag(map, "loop");
             state.Playing = Json.GetInt(map, "playing");
+            var playlist = Json.Obj(map, "playlist");
+            if (playlist != null)
+            {
+                state.PlaylistStatus = Json.Get(playlist, "status");
+                state.PlaylistTitle = Json.Get(playlist, "title");
+                state.PlaylistCurrent = Json.Get(playlist, "current");
+                state.PlaylistError = Json.Get(playlist, "error");
+                state.PlaylistCount = Json.GetInt(playlist, "count");
+                state.PlaylistDownloaded = Json.GetInt(playlist, "downloaded");
+                state.PlaylistLoop = Json.GetFlag(playlist, "loop");
+                state.PlaylistUrl = Json.Get(playlist, "url");
+            }
             return state;
         }
     }
@@ -149,6 +177,7 @@ namespace Alvoxa
         public bool ServerMuted;
         public bool SelfMuted;
         public bool LocalMuted;
+        public bool Friend;
 
         public static MemberState Read(Dictionary<string, object> map)
         {
@@ -166,7 +195,8 @@ namespace Alvoxa
                 Talking = Json.GetFlag(map, "talking"),
                 ServerMuted = Json.GetFlag(map, "server_muted"),
                 SelfMuted = Json.GetFlag(map, "self_muted"),
-                LocalMuted = Json.GetFlag(map, "local_muted")
+                LocalMuted = Json.GetFlag(map, "local_muted"),
+                Friend = Json.GetFlag(map, "friend")
             };
             return member.Id.Length > 0 || member.Name.Length > 0 ? member : null;
         }
@@ -201,6 +231,7 @@ namespace Alvoxa
         public int DecryptFail;
         public int DecodeFail;
         public int Muted;
+        public int Rebinds;
         public List<MemberState> Members = new List<MemberState>();
 
         public static ListenState Read(Dictionary<string, object> map)
@@ -240,6 +271,7 @@ namespace Alvoxa
                 state.DecryptFail = Json.GetInt(stats, "decrypt_fail");
                 state.DecodeFail = Json.GetInt(stats, "decode_fail");
                 state.Muted = Json.GetInt(stats, "muted");
+                state.Rebinds = Json.GetInt(stats, "rebinds");
             }
 
             var members = Json.Arr(map, "members");
@@ -263,8 +295,16 @@ namespace Alvoxa
     {
         public string Emoji = "";
         public string Markup = "";
+        public string EmojiId = "";
+        public bool Animated;
         public int Count;
         public bool Me;
+
+        /// <summary>True when this is a server emoji rather than a character.</summary>
+        public bool Custom
+        {
+            get { return EmojiId.Length > 0; }
+        }
 
         public static ReactionState Read(Dictionary<string, object> map)
         {
@@ -273,11 +313,23 @@ namespace Alvoxa
                 return null;
             }
             var emoji = Json.Get(map, "emoji");
+            var name = Json.Get(map, "emoji_name");
             var markup = Json.Get(map, "markup");
+            var id = Json.Get(map, "emoji_id");
+            var animated = Json.GetFlag(map, "animated");
+            if (markup.Length == 0 && id.Length > 0)
+            {
+                // Old engine payloads carried only the name; rebuild the
+                // markup so EmojiText can still fetch the real picture.
+                markup = "<" + (animated ? "a" : "") + ":" +
+                         (name.Length > 0 ? name : emoji) + ":" + id + ">";
+            }
             return new ReactionState
             {
                 Emoji = emoji,
                 Markup = markup.Length > 0 ? markup : emoji,
+                EmojiId = id,
+                Animated = animated,
                 Count = Json.GetInt(map, "count"),
                 Me = Json.GetFlag(map, "me")
             };
@@ -373,6 +425,9 @@ namespace Alvoxa
         public string At = "";
         public bool System;
         public bool Edited;
+        public string ReplyToId = "";
+        public string ReplyAuthor = "";
+        public string ReplyContent = "";
         public int Attachments;
         public List<AttachmentState> Files = new List<AttachmentState>();
         public List<ReactionState> Reactions = new List<ReactionState>();
@@ -394,6 +449,9 @@ namespace Alvoxa
                 At = Json.Get(map, "at"),
                 System = Json.GetFlag(map, "system"),
                 Edited = Json.GetFlag(map, "edited"),
+                ReplyToId = Json.Get(map, "reply_to_id"),
+                ReplyAuthor = Json.Get(map, "reply_author"),
+                ReplyContent = Json.Get(map, "reply_content"),
                 Attachments = Json.GetInt(map, "attachments")
             };
             var files = Json.Arr(map, "files");
@@ -534,6 +592,7 @@ namespace Alvoxa
         public ListenState Listen = new ListenState();
         public ChatState Chat = new ChatState();
         public CaptchaState Captcha = new CaptchaState();
+        public Dictionary<string, object> FollowMe = new Dictionary<string, object>();
         public List<GuildRef> Guilds = new List<GuildRef>();
 
         public AccountState FindAccount(string id)
@@ -579,6 +638,8 @@ namespace Alvoxa
             state.Listen = ListenState.Read(Json.Obj(map, "listen"));
             state.Chat = ChatState.Read(Json.Obj(map, "chat"));
             state.Captcha = CaptchaState.Read(Json.Obj(map, "captcha"));
+            state.FollowMe = Json.Obj(map, "follow_me")
+                ?? new Dictionary<string, object>();
 
             var guilds = Json.Arr(map, "guilds");
             if (guilds != null)
@@ -593,7 +654,10 @@ namespace Alvoxa
                     var ref2 = new GuildRef
                     {
                         Id = Json.Get(one, "id"),
-                        Name = Json.Get(one, "name")
+                        Name = Json.Get(one, "name"),
+                        // Without this every server in the window keeps its
+                        // coloured initials instead of its real picture.
+                        Icon = Json.Get(one, "icon")
                     };
                     if (ref2.Id.Length > 0)
                     {

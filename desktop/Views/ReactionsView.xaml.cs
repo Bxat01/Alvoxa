@@ -5,6 +5,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Threading;
 
 namespace Alvoxa
 {
@@ -37,12 +38,23 @@ namespace Alvoxa
         private string _serverTerm = "";
         private string _channelTerm = "";
         private bool _busy;
+        private bool _showHidden;
         private string _linkedId = "";
         private bool _linkedBusy;
+        private bool _messagesBusy;
+        private string _messagesAccountId = "";
+        private readonly DispatcherTimer _messageRefreshTimer;
 
         public ReactionsView()
         {
             InitializeComponent();
+
+            _messageRefreshTimer = new DispatcherTimer
+            {
+                Interval = TimeSpan.FromSeconds(4)
+            };
+            _messageRefreshTimer.Tick += delegate { LoadMessages(true); };
+            IsVisibleChanged += OnVisibilityChanged;
 
             ServerList.ItemsSource = _servers;
             ChannelList.ItemsSource = _channels;
@@ -73,8 +85,32 @@ namespace Alvoxa
             }
             _state = state;
             Picker.Apply(state);
+            var account = ReadingAccount();
+            if (IsVisible && _channelId.Length > 0 && _linkedId.Length == 0 &&
+                account != null && account.Id != _messagesAccountId)
+            {
+                LoadMessages(true);
+            }
             PaintServers();
             PaintSummary();
+        }
+
+        private void OnVisibilityChanged(object sender, DependencyPropertyChangedEventArgs e)
+        {
+            if (IsVisible)
+            {
+                if (!_messageRefreshTimer.IsEnabled)
+                {
+                    _messageRefreshTimer.Start();
+                }
+                if (_channelId.Length > 0 && _linkedId.Length == 0)
+                {
+                    LoadMessages(true);
+                }
+                return;
+            }
+
+            _messageRefreshTimer.Stop();
         }
 
         // -- step one: the server -----------------------------------------
@@ -93,9 +129,11 @@ namespace Alvoxa
                 var row = new GuildTileRow(guild.Id, guild.Name);
                 row.Icon = guild.Icon;
                 var picked = Picker.CheckedIdArray();
+                var hasAccount = false;
                 if (picked.Length == 0)
                 {
                     var here = AccountsIn(guild.Id);
+                    hasAccount = here > 0;
                     row.Sub = here == 0
                         ? "no account in it"
                         : here + " account" + (here == 1 ? "" : "s") + " in it";
@@ -111,12 +149,14 @@ namespace Alvoxa
                             inside++;
                         }
                     }
+                    hasAccount = inside > 0;
                     row.Sub = inside == 0
                         ? "none of the " + picked.Length + " picked are in it"
                         : inside == picked.Length
                             ? "all " + inside + " picked are in it"
                             : inside + " of " + picked.Length + " picked are in it";
                 }
+                row.Here = hasAccount;
                 row.Selected = guild.Id == _guildId;
                 fresh.Add(row);
             };
@@ -143,6 +183,7 @@ namespace Alvoxa
                 row.Name = other.Name;
                 row.Sub = other.Sub;
                 row.Selected = other.Selected;
+                row.Here = other.Here;
                 row.Icon = other.Icon;
             });
 
@@ -157,9 +198,15 @@ namespace Alvoxa
         private void OnPickerChanged()
         {
             // The account the page talks to the engine with follows the ticks.
-            Emojis.AccountId = ReadingAccount() == null ? "" : ReadingAccount().Id;
+            var account = ReadingAccount();
+            Emojis.AccountId = account == null ? "" : account.Id;
             PaintServers();
             PaintSummary();
+            if (IsVisible && _channelId.Length > 0 && _linkedId.Length == 0 &&
+                account != null && account.Id != _messagesAccountId)
+            {
+                LoadMessages(true);
+            }
         }
 
         private static bool Matches(string text, string term)
@@ -245,6 +292,8 @@ namespace Alvoxa
             _channelId = "";
             _channelName = "";
             _messageId = "";
+            _linkedId = "";
+            _messagesAccountId = "";
             _channels.Clear();
             _messages.Clear();
             MessagesHint.Text = "Pick a channel above and the last messages appear here.";
@@ -282,7 +331,7 @@ namespace Alvoxa
                 {
                     "id", account.Id,
                     "guild_id", _guildId,
-                    "kinds", Ui.ToArrayList(new List<string> { "text", "announcement" })
+                    "kinds", Ui.ToArrayList(new List<string> { "text", "announcement", "voice", "stage" })
                 }));
 
                 var fresh = new List<ChannelRow>();
@@ -349,10 +398,19 @@ namespace Alvoxa
         {
             foreach (var row in _channels)
             {
-                row.Visible = Matches(row.Name, _channelTerm)
-                    ? Visibility.Visible
-                    : Visibility.Collapsed;
+                var matches = Matches(row.Name, _channelTerm);
+                if (row.Hidden && !_showHidden)
+                {
+                    matches = false;
+                }
+                row.Visible = matches ? Visibility.Visible : Visibility.Collapsed;
             }
+        }
+
+        private void OnToggleHidden(object sender, RoutedEventArgs e)
+        {
+            _showHidden = ShowHiddenBox.IsChecked == true;
+            PaintChannels();
         }
 
         private static string IconFor(string kind)
@@ -367,6 +425,10 @@ namespace Alvoxa
                     return "\U0001F4F7";
                 case "rules":
                     return "\U0001F4CB";
+                case "voice":
+                    return "\U0001F50A";
+                case "stage":
+                    return "\U0001F3A4";
                 default:
                     return "#";
             }
@@ -385,6 +447,8 @@ namespace Alvoxa
             _channelId = row.Id;
             _channelName = row.Name;
             _messageId = "";
+            _linkedId = "";
+            _messagesAccountId = "";
             foreach (var other in _channels)
             {
                 other.Selected = other.Id == _channelId;
@@ -395,9 +459,9 @@ namespace Alvoxa
             PaintSummary();
         }
 
-        private async void LoadMessages()
+        private async void LoadMessages(bool quiet = false)
         {
-            if (_channelId.Length == 0)
+            if (_channelId.Length == 0 || _messagesBusy || _linkedId.Length > 0)
             {
                 return;
             }
@@ -409,20 +473,36 @@ namespace Alvoxa
                 return;
             }
 
-            MessagesHint.Text = "Reading the last messages of #" + _channelName + "…";
-            _messages.Clear();
+            var guildId = _guildId;
+            var channelId = _channelId;
+            var accountId = account.Id;
+            _messagesBusy = true;
+            if (!quiet)
+            {
+                MessagesHint.Text = "Reading the last messages of #" + _channelName + "…";
+                _messages.Clear();
+            }
 
             try
             {
                 var reply = await App.Client.Send("chat.preview", Json.New(new object[]
                 {
-                    "id", account.Id,
-                    "guild_id", _guildId,
-                    "channel_id", _channelId,
+                    "id", accountId,
+                    "guild_id", guildId,
+                    "channel_id", channelId,
                     "limit", 40
                 }));
 
+                var currentAccount = ReadingAccount();
+                if (_guildId != guildId || _channelId != channelId ||
+                    currentAccount == null || currentAccount.Id != accountId ||
+                    _linkedId.Length > 0)
+                {
+                    return;
+                }
+
                 var items = Json.Arr(Json.Obj(reply), "messages");
+                var fresh = new List<ChatMessageRow>();
                 if (items != null)
                 {
                     foreach (var raw in items)
@@ -434,15 +514,21 @@ namespace Alvoxa
                         }
                         var row = new ChatMessageRow(message.Id);
                         row.Copy(message);
-                        _messages.Add(row);
+                        row.Selected = row.Id == _messageId;
+                        fresh.Add(row);
                     }
                 }
 
+                RowSync.Apply(_messages, fresh, row => row.Id, delegate(ChatMessageRow row, ChatMessageRow other)
+                {
+                    row.Absorb(other);
+                    row.Selected = row.Id == _messageId;
+                });
+                _messagesAccountId = accountId;
                 MessagesHint.Text = _messages.Count == 0
                     ? "Nothing has been said in #" + _channelName + " that this account can read."
                     : _messages.Count + " message" + (_messages.Count == 1 ? "" : "s") +
-                      " from #" + _channelName +
-                      ". Click the one to react to, then click a reaction that is already on it.";
+                      " from #" + _channelName + ". Updates automatically.";
             }
             catch (EngineException ex)
             {
@@ -451,6 +537,17 @@ namespace Alvoxa
             catch (Exception ex)
             {
                 MessagesHint.Text = "Could not read the messages: " + ex.Message;
+            }
+            finally
+            {
+                _messagesBusy = false;
+                var currentAccount = ReadingAccount();
+                if (IsVisible && _linkedId.Length == 0 && _channelId.Length > 0 &&
+                    (_guildId != guildId || _channelId != channelId ||
+                     currentAccount == null || currentAccount.Id != accountId))
+                {
+                    LoadMessages(true);
+                }
             }
         }
 
@@ -507,14 +604,13 @@ namespace Alvoxa
             {
                 return;
             }
-            EmojiBox.Text = markup;
-            EmojiBox.CaretIndex = EmojiBox.Text.Length;
+            AppendEmoji(markup);
             PaintSummary();
 
             var custom = markup.Length > 0 && markup[0] == '<';
             Ui.Tell(custom
-                ? "That custom reaction is now the one to send."
-                : "Reaction " + markup + " picked.");
+                ? "That custom reaction was added to the queue."
+                : "Reaction " + markup + " was added to the queue.");
         }
 
         /// <summary>The message a control inside the list belongs to.</summary>
@@ -544,8 +640,35 @@ namespace Alvoxa
             {
                 return;
             }
-            EmojiBox.Text = insert;
+            AppendEmoji(insert);
+            PaintSummary();
+        }
+
+        /// <summary>Add one emoji to the queue instead of replacing what is
+        /// there, so several reactions can be sent in one go.</summary>
+        private void AppendEmoji(string emoji)
+        {
+            emoji = (emoji ?? "").Trim();
+            if (emoji.Length == 0)
+            {
+                return;
+            }
+            var current = EmojiBox.Text.Trim();
+            if (current.Length == 0)
+            {
+                EmojiBox.Text = emoji;
+            }
+            else if (!(" " + current + " ").Contains(" " + emoji + " "))
+            {
+                EmojiBox.Text = current + " " + emoji;
+            }
             EmojiBox.CaretIndex = EmojiBox.Text.Length;
+        }
+
+        private void OnClearEmoji(object sender, RoutedEventArgs e)
+        {
+            EmojiBox.Text = "";
+            EmojiBox.Focus();
             PaintSummary();
         }
 
@@ -573,6 +696,7 @@ namespace Alvoxa
             if (parts[2].Length > 0)
             {
                 Select(parts[2]);
+                _messagesAccountId = "";
                 ShowLinked(parts[0], parts[1], parts[2]);
             }
             PaintSummary();
@@ -877,6 +1001,10 @@ namespace Alvoxa
             var count = Json.GetInt(reply, "count", ids.Length);
             Ui.Tell(Json.Get(reply, "message",
                              count + " account" + (count == 1 ? "" : "s") + " reacting…"));
+            if (_linkedId.Length == 0)
+            {
+                LoadMessages(true);
+            }
         }
 
         private static T RowOf<T>(object sender) where T : class

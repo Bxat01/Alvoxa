@@ -27,6 +27,11 @@ from .pictures import avatar_hash
 
 MAX_ATTACH_ATTEMPTS = 12
 
+try:
+    from discord.utils import MISSING as _MISSING
+except Exception:  # pragma: no cover
+    _MISSING = None
+
 
 class ListenManager:
     def __init__(self, controller, on_change) -> None:
@@ -42,9 +47,12 @@ class ListenManager:
         self.record_file = ""
         self._attempt = 0
         self._attaching = False
+        self._attach_gen = 0
+        self._record_gen = 0
         self._undeafening = False
         self._undeafen_at = 0.0
         self._stall_cooldown = 0.0
+        self._retry_at = 0.0
         self._record_seen = ""
         self._record_seen_at = 0.0
         scheduler.start()
@@ -109,6 +117,7 @@ class ListenManager:
                 "decrypt_fail": int(stats.get("decrypt_fail", 0) or 0),
                 "decode_fail": int(stats.get("decode_fail", 0) or 0),
                 "muted": int(stats.get("muted", 0) or 0),
+                "rebinds": int(stats.get("rebinds", 0) or 0),
             },
             "members": self.members(),
         }
@@ -131,19 +140,25 @@ class ListenManager:
         self.stop(quiet=True)
         self.acc_id = acc_id
         self._attempt = 0
+        self._retry_at = 0.0
+        self._attach_gen += 1
+        gen = self._attach_gen
 
         # Attaching can block for a moment while the socket is grabbed, so it
         # runs off the protocol thread and reports back through the events.
         self.message = "starting…"
         self._attaching = True
         self.on_change()
-        threading.Thread(target=self._attach_loop, daemon=True,
+        threading.Thread(target=self._attach_loop, args=(gen,), daemon=True,
                          name="listen-attach").start()
         return "Starting…"
 
-    def _attach_loop(self) -> None:
+    def _attach_loop(self, gen: Optional[int] = None) -> None:
+        if gen is None:
+            gen = self._attach_gen
+        self._attaching = True
         acc = self.controller.find(self.acc_id) if self.acc_id else None
-        if acc is None:
+        if acc is None or gen != self._attach_gen:
             self._attaching = False
             return
 
@@ -154,54 +169,96 @@ class ListenManager:
             self._undeafening = True
             self._undeafen_at = time.time()
             self.controller.set_voice_state([acc.id], deaf=False)
-            time.sleep(1.0)
+            time.sleep(0.3)
 
+        reason = ""
         for attempt in range(MAX_ATTACH_ATTEMPTS):
-            if self.acc_id != acc.id:
+            if self.acc_id != acc.id or gen != self._attach_gen:
                 self._attaching = False
                 return
             worker = self.controller.worker(acc.id)
-            vc = worker.voice_client() if worker is not None else None
-            if vc is not None:
+            vc = None
+            if worker is None:
+                reason = "the account is still connecting"
+            else:
                 try:
-                    listener = voice_listen.VoiceListener(vc)
-                    if listener.start():
-                        self.listener = listener
-                        self._attaching = False
-                        self._apply_gain()
-                        for uid, muted in list(self.local_muted.items()):
-                            if muted:
-                                listener.mute_user(uid, True)
-                        self.message = ""
-                        info(f"listening on {acc.name}")
-                        self.on_change()
-                        return
-                except Exception as exc:
-                    warn(f"listen attach: {exc}")
+                    vc = worker.voice_client()
+                except Exception:
+                    vc = None
+                if vc is None:
+                    reason = "the account is not in a voice channel yet"
+                else:
+                    conn = getattr(vc, "_connection", None)
+                    sock = getattr(conn, "socket", None) if conn is not None else None
+                    skey = getattr(conn, "secret_key", None) if conn is not None else None
+                    if (conn is None or sock is None or sock is _MISSING
+                            or skey is None or skey is _MISSING or not skey):
+                        reason = "the voice handshake has not finished"
+                    else:
+                        try:
+                            listener = voice_listen.VoiceListener(vc)
+                            if listener.start():
+                                if self.acc_id != acc.id or gen != self._attach_gen:
+                                    # Stop was pressed while the socket was
+                                    # being grabbed; do not resurrect it.
+                                    try:
+                                        listener.stop()
+                                    except Exception:
+                                        pass
+                                    self._attaching = False
+                                    return
+                                self.listener = listener
+                                self._attaching = False
+                                self._apply_gain()
+                                for uid, muted in list(self.local_muted.items()):
+                                    if muted:
+                                        listener.mute_user(uid, True)
+                                if not listener.speaker_ok and listener.speaker_error:
+                                    self.message = ("listening, but Windows could not "
+                                                    "open the speakers: " +
+                                                    listener.speaker_error)
+                                else:
+                                    self.message = ""
+                                info(f"listening on {acc.name}")
+                                self.on_change()
+                                return
+                            reason = "the voice socket refused the listener"
+                        except Exception as exc:
+                            reason = f"{type(exc).__name__}: {exc}"
+                            warn(f"listen attach: {exc}")
             self.message = f"waiting for the voice connection… ({attempt + 1})"
             self.on_change()
-            time.sleep(0.6)
+            time.sleep(0.35)
 
         self._attaching = False
         if not opus_ready():
             self.message = ("opus decoder missing - run: py -3.13 -m pip "
                             'install "discord.py-self[voice]"')
+        elif reason:
+            self.message = ("could not listen: " + reason +
+                            " - it will retry on its own")
         else:
             self.message = ("could not attach to the voice socket - "
-                            "leave the channel and join again")
+                            "it will retry on its own")
+        self._retry_at = time.time() + 1.5
         self.on_change()
 
-    def stop(self, quiet: bool = False) -> None:
+    def _drop_listener(self) -> None:
+        """Close the listener but keep the chosen account and local mutes,
+        so a reconnect can attach to the same channel again."""
         listener = self.listener
         self.listener = None
-        self.acc_id = None
         self._attaching = False
-        self.recording = False
         if listener is not None:
             try:
                 listener.stop()
             except Exception:
                 pass
+
+    def stop(self, quiet: bool = False) -> None:
+        self._drop_listener()
+        self.acc_id = None
+        self.recording = False
         if not quiet:
             self.message = ""
             self.on_change()
@@ -266,8 +323,11 @@ class ListenManager:
                 self.record_file = out
                 self._record_seen = out
                 self._record_seen_at = time.time()
+                self._record_gen += 1
+                rec_gen = self._record_gen
                 self.message = f"recording {int(seconds)}s -> {os.path.basename(out)}"
-                scheduler.later(float(seconds) + 0.5, self._record_done)
+                scheduler.later(float(seconds) + 0.5,
+                                lambda g=rec_gen: self._record_done(g))
                 self.on_change()
                 return out
         except Exception as exc:
@@ -277,7 +337,9 @@ class ListenManager:
         self.on_change()
         return ""
 
-    def _record_done(self) -> None:
+    def _record_done(self, gen: Optional[int] = None) -> None:
+        if gen is not None and gen != self._record_gen:
+            return
         self.recording = False
         if self.record_file:
             self.message = f"saved {os.path.basename(self.record_file)}"
@@ -290,7 +352,12 @@ class ListenManager:
         """The live voice-channel object for ``acc`` (or None)."""
         if acc is None or not acc.voice_channel_id:
             return None
+        own_worker = self.controller.worker(acc.id)
+        workers = [own_worker] if own_worker is not None else []
         for worker in list(self.controller.workers.values()):
+            if worker is not own_worker:
+                workers.append(worker)
+        for worker in workers:
             bot = worker.bot
             if bot is None:
                 continue
@@ -323,6 +390,8 @@ class ListenManager:
         if channel is None:
             return []
         me_id = self._me_id(acc)
+        worker = self.controller.worker(self.acc_id) if self.acc_id else None
+        bot = getattr(worker, "bot", None) if worker is not None else None
         out = []
         try:
             people = list(channel.members)
@@ -354,6 +423,16 @@ class ListenManager:
                 note += " · this account"
             if self.local_muted.get(uid):
                 note += " · hidden locally"
+            friend = False
+            if bot is not None and uid and uid != me_id:
+                try:
+                    relationship = bot.get_relationship(int(uid))
+                    kind = getattr(getattr(relationship, "type", None),
+                                   "name",
+                                   getattr(relationship, "type", ""))
+                    friend = str(kind).lower() == "friend"
+                except Exception:
+                    friend = False
             out.append({
                 "id": uid,
                 "avatar": avatar_hash(member),
@@ -367,6 +446,7 @@ class ListenManager:
                 "self_muted": self_muted,
                 "deafened": deafened,
                 "local_muted": bool(self.local_muted.get(uid, False)),
+                "friend": friend,
             })
         out.sort(key=lambda m: (m["self"], m["name"].lower()))
         return out
@@ -421,25 +501,49 @@ class ListenManager:
 
     def _maintain(self) -> None:
         """Runs every second: heal the socket, keep the account undeafened."""
-        if self.listener is None:
-            return
         acc = self.controller.find(self.acc_id) if self.acc_id else None
         if acc is None or not acc.voice_channel_id:
-            self.stop()
+            if self.listener is not None or self._attaching:
+                self.stop()
             return
 
         worker = self.controller.worker(acc.id)
-        vc = worker.voice_client() if worker is not None else None
-        if vc is None:
+        vc = None
+        try:
+            vc = worker.voice_client() if worker is not None else None
+        except Exception:
+            vc = None
+
+        if self.listener is None:
+            # The first attach may have run before Discord finished the
+            # handshake.  Keep trying quietly instead of leaving the panel
+            # stuck on an error until the button is pressed again.
+            if not self._attaching and time.time() >= self._retry_at:
+                self._retry_at = time.time() + 0.5
+                self._attaching = True
+                self._attach_gen += 1
+                gen = self._attach_gen
+                threading.Thread(target=self._attach_loop, args=(gen,),
+                                 daemon=True, name="listen-retry").start()
             return
 
         # Discord sends nothing to a deafened client; undo that quietly while
         # we listen, without spamming the gateway.
         if acc.self_deaf:
-            if not self._undeafening or time.time() - self._undeafen_at > 4.0:
+            if not self._undeafening or time.time() - self._undeafen_at > 1.5:
                 self._undeafening = True
                 self._undeafen_at = time.time()
                 self.controller.set_voice_state([acc.id], deaf=False)
+
+        if vc is None:
+            # The voice client vanished mid-listen (a rejoin is negotiating).
+            # Drop the dead socket but keep the target so it can come back.
+            info("voice connection gone - waiting to re-attach the listener")
+            self._drop_listener()
+            self.message = "voice connection dropped - re-attaching…"
+            self._retry_at = time.time() + 2.0
+            self.on_change()
+            return
 
         # A reconnect swaps the connection under the same VoiceClient, so
         # comparing the client alone is not enough.
@@ -458,15 +562,30 @@ class ListenManager:
         if same and not stalled:
             return
 
-        if stalled:
+        if not same:
+            # Swap the socket in place first: the speaker, jitter buffer and
+            # recording stay alive, so there is no audible gap and no retry
+            # loop to get stuck in.
+            try:
+                rebound = self.listener.rebind(vc)
+            except Exception as exc:
+                warn(f"listen rebind: {exc}")
+                rebound = False
+            if rebound:
+                info("voice connection changed - listener re-bound in place")
+                self.message = ""
+                self.on_change()
+                return
+            warn("voice connection changed - starting a fresh listener")
+            self._drop_listener()
+        else:
             self._stall_cooldown = time.time() + 45.0
             warn("no audio for 15s - re-binding the listener")
-        else:
-            info("voice connection changed - re-binding the listener")
+            self._drop_listener()
 
         keep_mutes = dict(self.local_muted)
-        self.stop(quiet=True)
         self.acc_id = acc.id
         self.local_muted = keep_mutes
+        self._retry_at = time.time() + 2.0
         threading.Thread(target=self._attach_loop, daemon=True,
                          name="listen-rebind").start()

@@ -1,44 +1,75 @@
 <UserControl x:Class="Alvoxa.DashboardView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-  <ScrollViewer VerticalScrollBarVisibility="Auto">
+  <ScrollViewer VerticalScrollBarVisibility="Auto"
+                HorizontalScrollBarVisibility="Disabled">
     <Grid Margin="28,24,28,28">
       <Grid.RowDefinitions>
         <RowDefinition Height="Auto" />
         <RowDefinition Height="Auto" />
         <RowDefinition Height="Auto" />
         <RowDefinition Height="Auto" />
+        <RowDefinition Height="Auto" />
+        <RowDefinition Height="Auto" />
+        <RowDefinition Height="Auto" />
       </Grid.RowDefinitions>
+
+      <Grid Grid.Row="0" Margin="0,0,0,14">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+        <StackPanel>
+          <TextBlock Text="Dashboard" Style="{StaticResource TPage}" />
+          <TextBlock Text="Your accounts, servers and voice activity at a glance."
+                     Style="{StaticResource TBody}"
+                     Margin="0,5,0,0" />
+        </StackPanel>
+        <Button x:Name="QuickAccountsButton"
+              Grid.Column="1"
+              Content="Add account"
+                Style="{StaticResource BtnPrimary}"
+                MinHeight="36"
+                Padding="16,0"
+                VerticalAlignment="Center"
+                Click="OnQuickAccounts" />
+      </Grid>
 
       <!-- ============================================================
            The numbers. Six of them, the whole point of the page.
            ============================================================ -->
-      <UniformGrid Grid.Row="0" Columns="6">
-        <Border Style="{StaticResource Card}" Margin="0,0,12,0">
+      <UniformGrid Grid.Row="1" Columns="7">
+        <Border Style="{StaticResource Card}" Margin="0,0,10,0">
           <StackPanel>
             <TextBlock Text="ACCOUNTS" Style="{StaticResource TCap}" FontWeight="SemiBold" />
             <TextBlock x:Name="TileAccounts" Text="0" Style="{StaticResource TBig}" Margin="0,8,0,0" />
           </StackPanel>
         </Border>
-        <Border Style="{StaticResource Card}" Margin="0,0,12,0">
+        <Border Style="{StaticResource Card}" Margin="0,0,10,0">
           <StackPanel>
             <TextBlock Text="ONLINE" Style="{StaticResource TCap}" FontWeight="SemiBold" />
             <TextBlock x:Name="TileOnline" Text="0" Style="{StaticResource TBig}" Margin="0,8,0,0" />
           </StackPanel>
         </Border>
-        <Border Style="{StaticResource Card}" Margin="0,0,12,0">
+        <Border Style="{StaticResource Card}" Margin="0,0,10,0">
           <StackPanel>
             <TextBlock Text="IN VOICE" Style="{StaticResource TCap}" FontWeight="SemiBold" />
             <TextBlock x:Name="TileVoice" Text="0" Style="{StaticResource TBig}" Margin="0,8,0,0" />
           </StackPanel>
         </Border>
-        <Border Style="{StaticResource Card}" Margin="0,0,12,0">
+        <Border Style="{StaticResource Card}" Margin="0,0,10,0">
           <StackPanel>
             <TextBlock Text="PLAYING" Style="{StaticResource TCap}" FontWeight="SemiBold" />
             <TextBlock x:Name="TilePlaying" Text="0" Style="{StaticResource TBig}" Margin="0,8,0,0" />
           </StackPanel>
         </Border>
-        <Border Style="{StaticResource Card}" Margin="0,0,12,0">
+        <Border Style="{StaticResource Card}" Margin="0,0,10,0">
+          <StackPanel>
+            <TextBlock Text="ROUTING" Style="{StaticResource TCap}" FontWeight="SemiBold" />
+            <TextBlock x:Name="TileRouting" Text="0" Style="{StaticResource TBig}" Margin="0,8,0,0" />
+          </StackPanel>
+        </Border>
+        <Border Style="{StaticResource Card}" Margin="0,0,10,0">
           <StackPanel>
             <TextBlock Text="SERVERS" Style="{StaticResource TCap}" FontWeight="SemiBold" />
             <TextBlock x:Name="TileServers" Text="0" Style="{StaticResource TBig}" Margin="0,8,0,0" />
@@ -55,7 +86,7 @@
       <!-- ============================================================
            How things stand: one line, no log wall.
            ============================================================ -->
-      <Border Grid.Row="1" Style="{StaticResource Card}" Margin="0,14,0,0">
+      <Border Grid.Row="2" Style="{StaticResource Card}" Margin="0,0,0,0">
         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
           <Border x:Name="EngineStatusDot" Style="{StaticResource Dot}"
                   Background="{DynamicResource Text3}" Margin="0,0,10,0" />
@@ -78,7 +109,111 @@
         </StackPanel>
       </Border>
 
-      <Grid Grid.Row="2" Margin="0,14,0,0">
+      <Border x:Name="AccountAttentionCard"
+              Grid.Row="3"
+              Style="{StaticResource Card}"
+              BorderBrush="{DynamicResource Warn}"
+              Margin="0,14,0,0"
+              Visibility="Collapsed">
+        <Grid>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" />
+          </Grid.ColumnDefinitions>
+          <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+          </Grid.RowDefinitions>
+          <StackPanel Grid.Row="0" Grid.Column="0">
+            <TextBlock Text="Account status details" Style="{StaticResource TSection}" />
+            <TextBlock Text="Review the affected account rows for next steps. Nothing is disconnected automatically."
+                       Style="{StaticResource TBody}"
+                       Margin="0,5,0,0"
+                       TextWrapping="Wrap" />
+          </StackPanel>
+          <ScrollViewer Grid.Row="1"
+                        Grid.Column="0"
+                        MaxHeight="110"
+                        Margin="0,10,14,0"
+                        VerticalScrollBarVisibility="Auto"
+                        HorizontalScrollBarVisibility="Disabled">
+            <TextBlock x:Name="AccountAttentionDetails"
+                       Style="{StaticResource TBody}"
+                       TextWrapping="Wrap" />
+          </ScrollViewer>
+          <Button Grid.Row="0"
+                  Grid.Column="1"
+                  Grid.RowSpan="2"
+                  Content="Review accounts"
+                  Style="{StaticResource Btn}"
+                  VerticalAlignment="Center"
+                  Click="OnQuickAccounts" />
+        </Grid>
+      </Border>
+
+      <!-- ============================================================
+           The things people open the app to do, one click away.
+           ============================================================ -->
+      <Border Grid.Row="4" Style="{StaticResource Card}" Margin="0,14,0,0">
+        <Grid>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="*" />
+          </Grid.ColumnDefinitions>
+
+          <StackPanel Grid.Column="0" Margin="0,0,14,0">
+            <TextBlock Text="Accounts &amp; servers" Style="{StaticResource TSection}" />
+            <WrapPanel Margin="0,8,0,0">
+              <Button Content="Accounts" Style="{StaticResource Btn}"
+                      Padding="12,0" MinHeight="30" Margin="0,3,8,3"
+                      Click="OnQuickAccounts" />
+              <Button Content="Join a server" Style="{StaticResource Btn}"
+                      Padding="12,0" MinHeight="30" Margin="0,3,8,3"
+                      Click="OnQuickJoin" />
+              <Button Content="Routing" Style="{StaticResource Btn}"
+                      Padding="12,0" MinHeight="30" Margin="0,3,8,3"
+                      Click="OnQuickRouting" />
+            </WrapPanel>
+          </StackPanel>
+
+          <StackPanel Grid.Column="1" Margin="0,0,14,0">
+            <TextBlock Text="Voice &amp; chat" Style="{StaticResource TSection}" />
+            <WrapPanel Margin="0,8,0,0">
+              <Button Content="Mini Discord" Style="{StaticResource Btn}"
+                      Padding="12,0" MinHeight="30" Margin="0,3,8,3"
+                      Click="OnQuickChat" />
+              <Button Content="Voice" Style="{StaticResource Btn}"
+                      Padding="12,0" MinHeight="30" Margin="0,3,8,3"
+                      Click="OnQuickVoice" />
+              <Button Content="Live Listen" Style="{StaticResource Btn}"
+                      Padding="12,0" MinHeight="30" Margin="0,3,8,3"
+                      Click="OnQuickListen" />
+              <Button Content="Leave all voice" Style="{StaticResource BtnDanger}"
+                      Padding="12,0" MinHeight="30" Margin="0,3,8,3"
+                      Click="OnLeaveAllVoice"
+                      ToolTip="Disconnect every connected account from voice without signing out." />
+              <Button Content="Reactions" Style="{StaticResource Btn}"
+                      Padding="12,0" MinHeight="30" Margin="0,3,8,3"
+                      Click="OnQuickReactions" />
+            </WrapPanel>
+          </StackPanel>
+
+          <StackPanel Grid.Column="2">
+            <TextBlock Text="Assets" Style="{StaticResource TSection}" />
+            <WrapPanel Margin="0,8,0,0">
+              <Button Content="Copy Me" Style="{StaticResource Btn}"
+                      Padding="12,0" MinHeight="30" Margin="0,3,8,3"
+                      Click="OnQuickCopy" />
+              <Button Content="Paste Me" Style="{StaticResource Btn}"
+                      Padding="12,0" MinHeight="30" Margin="0,3,8,3"
+                      Click="OnQuickPaste" />
+            </WrapPanel>
+          </StackPanel>
+        </Grid>
+      </Border>
+
+      <Grid Grid.Row="5" Margin="0,14,0,0">
         <Grid.ColumnDefinitions>
           <ColumnDefinition Width="1.2*" />
           <ColumnDefinition Width="1*" />
@@ -107,29 +242,45 @@
             </StackPanel>
 
             <TextBlock Style="{StaticResource TBody}" Margin="0,14,0,0"
-                       Text="Alvoxa is version 0.0.5. Rough edges are expected, and so are the following:" />
+                       Text="Alvoxa is version 0.0.5 (Beta). Rough edges are expected, and Follow Me is currently not working." />
 
             <StackPanel Margin="0,12,0,0">
-              <StackPanel Orientation="Horizontal" Margin="0,0,0,9">
-                <Border Style="{StaticResource Dot}" Background="{DynamicResource Warn}" Margin="0,6,10,0" />
-                <TextBlock Style="{StaticResource TBody}" TextWrapping="Wrap"
+              <Grid Margin="0,0,0,9">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="Auto" />
+                  <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Border Grid.Column="0" Style="{StaticResource Dot}" Background="{DynamicResource Warn}" Margin="0,6,10,0" />
+                <TextBlock Grid.Column="1" Style="{StaticResource TBody}" TextWrapping="Wrap"
                            Text="Accounts can and do get banned by Discord - the ones you are logged in with, and possibly your IP address along with them." />
-              </StackPanel>
-              <StackPanel Orientation="Horizontal" Margin="0,0,0,9">
-                <Border Style="{StaticResource Dot}" Background="{DynamicResource Warn}" Margin="0,6,10,0" />
-                <TextBlock Style="{StaticResource TBody}" TextWrapping="Wrap"
+              </Grid>
+              <Grid Margin="0,0,0,9">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="Auto" />
+                  <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Border Grid.Column="0" Style="{StaticResource Dot}" Background="{DynamicResource Warn}" Margin="0,6,10,0" />
+                <TextBlock Grid.Column="1" Style="{StaticResource TBody}" TextWrapping="Wrap"
                            Text="This is not an official Discord product. Nothing about it is checked, approved or supported by Discord." />
-              </StackPanel>
-              <StackPanel Orientation="Horizontal" Margin="0,0,0,9">
-                <Border Style="{StaticResource Dot}" Background="{DynamicResource Warn}" Margin="0,6,10,0" />
-                <TextBlock Style="{StaticResource TBody}" TextWrapping="Wrap"
+              </Grid>
+              <Grid Margin="0,0,0,9">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="Auto" />
+                  <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Border Grid.Column="0" Style="{StaticResource Dot}" Background="{DynamicResource Warn}" Margin="0,6,10,0" />
+                <TextBlock Grid.Column="1" Style="{StaticResource TBody}" TextWrapping="Wrap"
                            Text="Nobody but you is responsible for what happens to your accounts. Use ones you can afford to lose." />
-              </StackPanel>
-              <StackPanel Orientation="Horizontal">
-                <Border Style="{StaticResource Dot}" Background="{DynamicResource Ok}" Margin="0,6,10,0" />
-                <TextBlock Style="{StaticResource TBody}" TextWrapping="Wrap"
-                           Text="Tokens stay on this machine. They are read from accounts.json next to the app and written back only by the app." />
-              </StackPanel>
+              </Grid>
+              <Grid>
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="Auto" />
+                  <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Border Grid.Column="0" Style="{StaticResource Dot}" Background="{DynamicResource Ok}" Margin="0,6,10,0" />
+                <TextBlock Grid.Column="1" Style="{StaticResource TBody}" TextWrapping="Wrap"
+                           Text="Tokens stay on this machine, encrypted with your Windows account, in %LOCALAPPDATA%\Alvoxa\accounts.json. Only Alvoxa reads and writes that file." />
+              </Grid>
             </StackPanel>
           </StackPanel>
         </Border>
@@ -140,7 +291,11 @@
         <Border Grid.Column="1" Style="{StaticResource Card}">
           <StackPanel>
             <TextBlock Text="What this machine has" Style="{StaticResource TSection}" />
-            <StackPanel x:Name="Reqs" Margin="0,14,0,0" />
+            <StackPanel x:Name="Reqs" Margin="0,14,0,0">
+              <TextBlock Text="Checking installed capabilities in the background…"
+                         Style="{StaticResource TBody}"
+                         TextWrapping="Wrap" />
+            </StackPanel>
           </StackPanel>
         </Border>
       </Grid>
@@ -150,7 +305,7 @@
            above already says whether things are fine.
            ============================================================ -->
       <Border x:Name="LogCard"
-              Grid.Row="3"
+              Grid.Row="6"
               Style="{StaticResource Card}"
               Margin="0,14,0,0"
               Visibility="Collapsed">

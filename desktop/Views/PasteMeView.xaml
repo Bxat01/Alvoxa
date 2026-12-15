@@ -1,0 +1,178 @@
+<UserControl x:Class="Alvoxa.PasteMeView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:Alvoxa">
+  <Grid Margin="28,24,28,24">
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="*" />
+      <RowDefinition Height="Auto" />
+    </Grid.RowDefinitions>
+
+    <StackPanel Grid.Row="0">
+      <TextBlock Text="Paste Me" Style="{StaticResource TPage}" />
+      <TextBlock Style="{StaticResource TBody}"
+                 Margin="0,7,0,0"
+                 TextWrapping="Wrap"
+                 Text="Upload emoji and sticker files from a folder to a server where the selected account has permission." />
+    </StackPanel>
+
+    <Border Grid.Row="1" Style="{StaticResource Card}" Margin="0,16,0,0">
+      <Grid>
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+        <StackPanel Grid.Column="0" Margin="0,0,12,0">
+          <TextBlock Text="Upload with this account" Style="{StaticResource TSection}" />
+          <local:AccountPicker x:Name="Picker"
+                               SingleSelect="True"
+                               Height="190"
+                               Margin="0,10,0,0"
+                               Placeholder="search an account" />
+        </StackPanel>
+        <StackPanel Grid.Column="1" Margin="12,0,0,0">
+          <DockPanel LastChildFill="True">
+            <Button DockPanel.Dock="Right"
+                    Content="Refresh"
+                    Style="{StaticResource BtnFlat}"
+                    Padding="8,0"
+                    MinHeight="26"
+                    Click="OnRefreshServers" />
+            <TextBlock Text="Destination server"
+                       Style="{StaticResource TSection}"
+                       VerticalAlignment="Center" />
+          </DockPanel>
+          <ComboBox x:Name="TargetBox"
+                    MinHeight="34"
+                    Margin="0,8,0,0">
+            <ComboBox.ItemTemplate>
+              <DataTemplate>
+                <Grid Margin="2">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                  </Grid.ColumnDefinitions>
+                  <Border Width="32" Height="32"
+                          CornerRadius="9"
+                          Background="{Binding Avatar}"
+                          Margin="0,0,9,0">
+                    <Grid>
+                      <TextBlock Text="{Binding Initial}"
+                                 Foreground="{Binding InitialInk}"
+                                 FontSize="11"
+                                 FontWeight="SemiBold"
+                                 HorizontalAlignment="Center"
+                                 VerticalAlignment="Center" />
+                      <local:AvatarImage UserId="{Binding Id}"
+                                         Hash="{Binding Icon}"
+                                         Guild="True"
+                                         Round="False" />
+                    </Grid>
+                  </Border>
+                  <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding Name}"
+                               Style="{StaticResource TRow}"
+                               TextTrimming="CharacterEllipsis" />
+                    <TextBlock Text="{Binding PermissionLabel}"
+                               Style="{StaticResource TCap}"
+                               Margin="0,2,0,0" />
+                    <TextBlock Text="{Binding SlotLabel}"
+                               Style="{StaticResource TCap}"
+                               Margin="0,2,0,0" />
+                  </StackPanel>
+                </Grid>
+              </DataTemplate>
+            </ComboBox.ItemTemplate>
+          </ComboBox>
+          <TextBlock Text="Folder"
+                     Style="{StaticResource TSection}"
+                     Margin="0,18,0,0" />
+          <Grid Margin="0,8,0,0">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBox x:Name="FolderPath"
+                     Grid.Column="0"
+                     IsReadOnly="True"
+                     MinHeight="34"
+                     VerticalContentAlignment="Center"
+                     Tag="Choose a folder" />
+            <Button x:Name="BrowseButton"
+                    Grid.Column="1"
+                    Content="Browse"
+                    Style="{StaticResource Btn}"
+                    MinHeight="34"
+                    Padding="14,0"
+                    Margin="8,0,0,0"
+                    Click="OnBrowse" />
+          </Grid>
+          <TextBlock x:Name="FolderSummary"
+                     Style="{StaticResource TCap}"
+                     Margin="0,8,0,0"
+                     TextWrapping="Wrap"
+                     Text="Files inside folders named Emojis or Stickers keep their type." />
+          <TextBlock x:Name="PermissionText"
+                     Style="{StaticResource TCap}"
+                     Margin="0,8,0,0"
+                     TextWrapping="Wrap" />
+        </StackPanel>
+      </Grid>
+    </Border>
+
+    <Border Grid.Row="2" Style="{StaticResource Card}" Margin="0,16,0,0">
+      <DockPanel LastChildFill="True">
+        <TextBlock DockPanel.Dock="Top"
+                   Text="Upload results"
+                   Style="{StaticResource TSection}"
+                   Margin="0,0,0,10" />
+        <ListBox x:Name="Errors"
+                 BorderThickness="1"
+                 BorderBrush="{DynamicResource Line}"
+                 Background="{DynamicResource Bg2}"
+                 ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+          <ListBox.ItemTemplate>
+            <DataTemplate>
+              <TextBlock Text="{Binding}" TextWrapping="Wrap" />
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </DockPanel>
+    </Border>
+
+    <Grid Grid.Row="3" Margin="0,14,0,0">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="Auto" />
+        <ColumnDefinition Width="Auto" />
+      </Grid.ColumnDefinitions>
+      <StackPanel Grid.Column="0" VerticalAlignment="Center">
+        <TextBlock x:Name="ProgressText" Style="{StaticResource TCap}" Text="Ready." />
+        <ProgressBar x:Name="Progress"
+                     Height="8"
+                     Minimum="0"
+                     Maximum="1"
+                     Value="0"
+                     Margin="0,7,18,0" />
+      </StackPanel>
+      <Button x:Name="RetryButton"
+              Grid.Column="1"
+              Content="Retry failed"
+              Style="{StaticResource Btn}"
+              MinHeight="38"
+              Padding="16,0"
+              Margin="0,0,8,0"
+              IsEnabled="False"
+              Click="OnRetryFailed" />
+      <Button x:Name="UploadButton"
+              Grid.Column="2"
+              Content="Upload files"
+              Style="{StaticResource BtnPrimary}"
+              MinHeight="38"
+              Padding="20,0"
+              Click="OnUpload" />
+    </Grid>
+  </Grid>
+</UserControl>

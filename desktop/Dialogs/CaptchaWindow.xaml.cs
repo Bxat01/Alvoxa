@@ -23,13 +23,21 @@ namespace Alvoxa
     /// </summary>
     public partial class CaptchaWindow : Window
     {
-        private const string Host = "alvoxa.local";
+        /// <summary>
+        /// The origin the challenge is rendered on.  Discord's site keys are
+        /// registered to discord.com, and both hCaptcha and reCAPTCHA check
+        /// the page's origin before they hand out a token.  Mapping the
+        /// folder under that name gives the page the origin Discord expects
+        /// without loading the real site.
+        /// </summary>
+        private const string Host = "discord.com";
 
         private readonly CaptchaState _request;
         private bool _answered;
         private bool _starting = true;
         private bool _resultShown;
         private readonly DispatcherTimer _resultTimer;
+        private readonly DispatcherTimer _waitTimer;
 
         public CaptchaWindow(CaptchaState request)
         {
@@ -40,6 +48,23 @@ namespace Alvoxa
             {
                 _resultTimer.Stop();
                 Close();
+            };
+
+            // A response Discord never answers used to leave the window
+            // disabled for good, which looked exactly like "the verification
+            // is stuck".  Give it a minute, then let the user try again.
+            _waitTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(60) };
+            _waitTimer.Tick += delegate
+            {
+                _waitTimer.Stop();
+                if (_resultShown)
+                {
+                    return;
+                }
+                _answered = false;
+                Browser.IsEnabled = true;
+                StateText.Text = "Discord did not answer. Solve the challenge again, " +
+                                 "or close this and retry the action.";
             };
 
             WhoText.Text = _request.AccountName.Length > 0
@@ -61,9 +86,12 @@ namespace Alvoxa
                 _answered = true;
                 Browser.IsEnabled = false;
                 StateText.Text = "Response sent. Waiting for Discord to check it...";
+                _waitTimer.Stop();
+                _waitTimer.Start();
             }
             else if (state.Status == "accepted" && !_resultShown)
             {
+                _waitTimer.Stop();
                 _resultShown = true;
                 Browser.Visibility = Visibility.Collapsed;
                 Fallback.Visibility = Visibility.Visible;
@@ -76,6 +104,7 @@ namespace Alvoxa
             }
             else if (state.Status == "rejected" && !_resultShown)
             {
+                _waitTimer.Stop();
                 _resultShown = true;
                 ShowFallback("Discord did not accept the response",
                     state.Message.Length == 0
@@ -95,7 +124,9 @@ namespace Alvoxa
                 return;
             }
 
-            if (!string.Equals(_request.Service, "hcaptcha", StringComparison.OrdinalIgnoreCase))
+            if (!string.Equals(_request.Service, "hcaptcha", StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(_request.Service, "recaptcha", StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(_request.Service, "recaptcha_enterprise", StringComparison.OrdinalIgnoreCase))
             {
                 ShowFallback("Not supported yet",
                     "This challenge wants " + _request.Service + ", which the embedded " +
@@ -160,7 +191,8 @@ namespace Alvoxa
             var url = "https://" + Host + "/captcha.html"
                       + "?sitekey=" + Uri.EscapeDataString(_request.SiteKey)
                       + "&service=" + Uri.EscapeDataString(_request.Service)
-                      + "&rqdata=" + Uri.EscapeDataString(_request.RqData);
+                      + "&rqdata=" + Uri.EscapeDataString(_request.RqData)
+                      + "&invisible=" + (_request.Invisible ? "1" : "0");
             try
             {
                 Browser.CoreWebView2.Navigate(url);
@@ -234,6 +266,8 @@ namespace Alvoxa
                 return;
             }
             StateText.Text = "Response sent. Waiting for Discord to check it...";
+            _waitTimer.Stop();
+            _waitTimer.Start();
         }
 
         private void OnReload(object sender, RoutedEventArgs e)
@@ -278,6 +312,7 @@ namespace Alvoxa
             }
 
             _resultTimer.Stop();
+            _waitTimer.Stop();
 
             try
             {

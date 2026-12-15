@@ -1,0 +1,77 @@
+<UserControl x:Class="Alvoxa.FollowMeView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:Alvoxa">
+  <ScrollViewer VerticalScrollBarVisibility="Auto">
+    <StackPanel Margin="28,24,28,24">
+      <TextBlock Text="Follow Me" Style="{StaticResource TPage}" />
+      <TextBlock Text="Make selected Alvoxa accounts mirror one source account."
+                 Style="{StaticResource TBody}" Margin="0,7,0,18" />
+
+      <Border Style="{StaticResource Card}" Padding="18">
+        <StackPanel>
+          <TextBlock Text="Discord bot" Style="{StaticResource TRow}" FontWeight="SemiBold" />
+          <Grid Margin="0,10,0,0">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="150"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+            <TextBlock Grid.Row="0" Text="Bot ID" Style="{StaticResource TBody}" VerticalAlignment="Center"/>
+            <TextBox Grid.Row="0" Grid.Column="1" x:Name="BotIdBox" Margin="8,0,0,7"/>
+            <TextBlock Grid.Row="1" Text="Bot token" Style="{StaticResource TBody}" VerticalAlignment="Center"/>
+            <PasswordBox Grid.Row="1" Grid.Column="1" x:Name="BotTokenBox" Margin="8,0,0,7"/>
+            <TextBlock Grid.Row="2" Text="Client secret" Style="{StaticResource TBody}" VerticalAlignment="Center"/>
+            <PasswordBox Grid.Row="2" Grid.Column="1" x:Name="ClientSecretBox" Margin="8,0,0,0"/>
+            <TextBlock Grid.Row="3" Text="Creator channel ID" Style="{StaticResource TBody}" VerticalAlignment="Center"/>
+            <TextBox Grid.Row="3" Grid.Column="1" x:Name="CreatorChannelBox" Margin="8,7,0,0"/>
+            <TextBlock Grid.Row="4" Text="Authorized user ID(s)" Style="{StaticResource TBody}" VerticalAlignment="Center"/>
+            <TextBox Grid.Row="4" Grid.Column="1" x:Name="CreatorUserBox" Margin="8,7,0,0"/>
+          </Grid>
+          <CheckBox x:Name="CreatorToggle"
+                    Content="Create one temporary room when an authorized user joins the creator channel"
+                    Margin="0,12,0,0"
+                    Checked="OnCreatorChanged"
+                    Unchecked="OnCreatorChanged" />
+          <TextBlock x:Name="CreatorStatus"
+                     Style="{StaticResource TCap}"
+                     TextWrapping="Wrap"
+                     Margin="0,7,0,0"
+                     Text="Disabled. Authorized users join manually. The bot needs Manage Channels, Move Members, and access to the creator channel." />
+          <TextBlock Style="{StaticResource TCap}"
+                     TextWrapping="Wrap"
+                     Margin="0,5,0,0"
+                     Text="User IDs may be comma-separated. The bot uses Discord bot authentication only; it does not join the channel or control user accounts." />
+          <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
+            <Button Content="Save bot" Style="{StaticResource Btn}" MinHeight="32" Padding="14,0" Click="OnSave"/>
+            <Button Content="Open bot authorization" Style="{StaticResource Btn}" MinHeight="32" Padding="14,0" Margin="8,0,0,0" Click="OnAuthorize"/>
+          </StackPanel>
+        </StackPanel>
+      </Border>
+
+      <Border Style="{StaticResource Card}" Padding="18" Margin="0,12,0,0">
+        <StackPanel>
+          <TextBlock Text="Source account" Style="{StaticResource TRow}" FontWeight="SemiBold"/>
+          <ComboBox x:Name="MasterBox" Margin="0,8,0,0"/>
+          <TextBlock Text="Accounts to control" Style="{StaticResource TRow}" FontWeight="SemiBold" Margin="0,14,0,0"/>
+          <local:AccountPicker x:Name="TargetsPicker" Height="280" Margin="0,8,0,0"/>
+          <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
+            <ToggleButton x:Name="FollowToggle" Content="Start Follow Me" MinHeight="34" Padding="14,0" Checked="OnFollowChanged" Unchecked="OnFollowChanged"/>
+            <Button Content="Join me" Style="{StaticResource Btn}" MinHeight="34" Padding="14,0" Margin="8,0,0,0" Click="OnJoin"/>
+            <Button Content="Leave me" Style="{StaticResource Btn}" MinHeight="34" Padding="14,0" Margin="8,0,0,0" Click="OnLeave"/>
+          </StackPanel>
+        </StackPanel>
+      </Border>
+
+      <Border Style="{StaticResource Card}" Padding="18" Margin="0,12,0,0">
+        <StackPanel>
+          <TextBlock Text="Copy voice state" Style="{StaticResource TRow}" FontWeight="SemiBold"/>
+          <WrapPanel Margin="0,10,0,0">
+            <Button Content="Copy all" Style="{StaticResource Btn}" MinHeight="34" Padding="14,0" Click="OnCopy"/>
+            <Button Content="Mute" Style="{StaticResource Btn}" MinHeight="34" Padding="14,0" Margin="8,0,0,0" Click="OnMute"/>
+            <Button Content="Unmute" Style="{StaticResource Btn}" MinHeight="34" Padding="14,0" Margin="8,0,0,0" Click="OnUnmute"/>
+            <Button Content="Deaf" Style="{StaticResource Btn}" MinHeight="34" Padding="14,0" Margin="8,0,0,0" Click="OnDeaf"/>
+            <Button Content="Undeaf" Style="{StaticResource Btn}" MinHeight="34" Padding="14,0" Margin="8,0,0,0" Click="OnUndeaf"/>
+          </WrapPanel>
+        </StackPanel>
+      </Border>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

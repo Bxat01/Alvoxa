@@ -49,6 +49,11 @@ namespace Alvoxa
             get { return _process.StartupError; }
         }
 
+        public string EnginePath
+        {
+            get { return _process.ExecutablePath; }
+        }
+
         /// <summary>Bring the engine up. False means the UI should say why.</summary>
         public bool Start(string workingDirectory)
         {
@@ -158,21 +163,42 @@ namespace Alvoxa
 
         private void ReadLoop(StreamReader reader)
         {
-            try
+            while (true)
             {
                 string line;
-                while ((line = reader.ReadLine()) != null)
+                try
                 {
-                    line = line.Trim();
-                    if (line.Length > 0)
-                    {
-                        Handle(line);
-                    }
+                    line = reader.ReadLine();
                 }
-            }
-            catch (Exception)
-            {
-                // the pipe closed; OnStopped covers it
+                catch (Exception)
+                {
+                    break;      // the pipe closed; OnStopped covers it
+                }
+                if (line == null)
+                {
+                    break;      // the engine exited
+                }
+                line = line.Trim();
+                if (line.Length == 0)
+                {
+                    continue;
+                }
+
+                // One message the reader cannot parse must never stop the
+                // stream.  Before this, a single bad frame threw out of the
+                // loop and killed the thread: the engine kept pushing state
+                // into a pipe nobody read, and the window simply stopped
+                // updating - the same run also filled the engine log with
+                // "could not write to the app: OSError(22)".
+                try
+                {
+                    Handle(line);
+                }
+                catch (Exception ex)
+                {
+                    Emit("could not read one engine message: " +
+                         ex.GetType().Name + " " + Clip(ex.Message));
+                }
             }
         }
 

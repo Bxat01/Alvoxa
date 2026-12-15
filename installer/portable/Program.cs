@@ -60,7 +60,7 @@ namespace Alvoxa.Portable
             content.Children.Add(brand);
             content.Children.Add(new TextBlock
             {
-                Text = "v0.0.4",
+                Text = "v0.0.5",
                 Margin = new Thickness(0, 3, 0, 18),
                 Foreground = new SolidColorBrush(Color.FromRgb(167, 171, 183))
             });
@@ -90,7 +90,7 @@ namespace Alvoxa.Portable
             try
             {
                 var appPath = await Task.Run(ExtractAndGetApplicationPath);
-                _status.Text = "Starting Alvoxa from " + Path.GetDirectoryName(appPath);
+                _status.Text = "Starting Alvoxa...";
                 Process.Start(new ProcessStartInfo
                 {
                     FileName = appPath,
@@ -115,22 +115,15 @@ namespace Alvoxa.Portable
 
         private static string ExtractAndGetApplicationPath()
         {
-            var launcherFolder = Path.GetDirectoryName(
-                Assembly.GetExecutingAssembly().Location);
-            var portableRoot = Path.Combine(launcherFolder, "Alvoxa-Portable");
-            try
-            {
-                return ExtractTo(portableRoot);
-            }
-            catch (UnauthorizedAccessException)
-            {
-                var fallbackRoot = Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                    "Programs",
-                    "Alvoxa",
-                    "Portable");
-                return ExtractTo(fallbackRoot);
-            }
+            // The portable build is a single file: everything is unpacked into
+            // the user's own application-data folder, so running it never
+            // leaves a folder beside the downloaded .exe.
+            var portableRoot = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "Alvoxa",
+                "runtime",
+                "0.0.5");
+            return ExtractTo(portableRoot);
         }
 
         private static string ExtractTo(string root)
@@ -196,8 +189,7 @@ namespace Alvoxa.Portable
                 Path.Combine(root, "Microsoft.Web.WebView2.Core.dll"),
                 Path.Combine(root, "Microsoft.Web.WebView2.Wpf.dll"),
                 Path.Combine(root, "WebView2Loader.dll"),
-                Path.Combine(root, "Assets", "captcha.html"),
-                Path.Combine(root, "WebView2Runtime", "msedgewebview2.exe")
+                Path.Combine(root, "Assets", "captcha.html")
             };
             foreach (var requiredFile in requiredFiles)
             {

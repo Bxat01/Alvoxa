@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Media;
 
@@ -22,12 +24,28 @@ namespace Alvoxa
         private Visibility _badgeVisible = Visibility.Collapsed;
         private string _toggleLabel = "Connect";
         private bool _selected;
+        private string _userId = "";
+        private string _avatarHash = "";
 
         public string Id { get; private set; }
 
-        /// <summary>For the account's own picture, from the two Discord gives.</summary>
-        public string UserId { get; private set; }
-        public string AvatarHash { get; private set; }
+        /// <summary>
+        /// The two pieces Discord gives for an account's own picture.  They
+        /// change when the account connects, so they must raise a change:
+        /// the row itself is reused between snapshots, and a plain property
+        /// would leave the picture hidden forever.
+        /// </summary>
+        public string UserId
+        {
+            get { return _userId; }
+            private set { Set(ref _userId, value ?? ""); }
+        }
+
+        public string AvatarHash
+        {
+            get { return _avatarHash; }
+            private set { Set(ref _avatarHash, value ?? ""); }
+        }
 
         public string Initial
         {
@@ -56,13 +74,35 @@ namespace Alvoxa
         public string Sub
         {
             get { return _sub; }
-            set { Set(ref _sub, value); }
+            set
+            {
+                if (Set(ref _sub, value))
+                {
+                    Raise(nameof(SubLine));
+                }
+            }
         }
 
         public string Detail
         {
             get { return _detail; }
-            set { Set(ref _detail, value); }
+            set
+            {
+                if (Set(ref _detail, value))
+                {
+                    Raise(nameof(SubLine));
+                }
+            }
+        }
+
+        /// <summary>
+        /// The second line of the row: the label the user typed, then the
+        /// status. They share a line so a narrow list never has the label
+        /// running into the status pill on the right.
+        /// </summary>
+        public string SubLine
+        {
+            get { return string.IsNullOrEmpty(_sub) ? _detail : _sub + "  ·  " + _detail; }
         }
 
         public Brush DetailBrush
@@ -118,15 +158,22 @@ namespace Alvoxa
         public void Copy(AccountState account, bool selected)
         {
             var trimmed = (account.Name ?? "").Trim();
+            var tag = (account.Tag ?? "").Trim();
             var label = trimmed.Length == 0 ? account.Id : trimmed;
 
-            Initial = Initials.Of(label);
-            Avatar = RowSync.Avatar(label);
-            InitialInk = RowSync.AvatarInk(label);
+            // Once Discord tells us who the account really is, that is what
+            // the list should say. The label the user typed stays underneath,
+            // unless it was one of the "Account 1" placeholders.
+            var display = tag.Length > 0 ? tag : label;
+            var labelIsPlaceholder = label.StartsWith("Account ", StringComparison.OrdinalIgnoreCase);
+
+            Initial = Initials.Of(display);
+            Avatar = RowSync.Avatar(display);
+            InitialInk = RowSync.AvatarInk(display);
             UserId = account.UserId ?? "";
             AvatarHash = account.AvatarHash ?? "";
-            Name = label;
-            Sub = string.IsNullOrEmpty(account.Tag) ? "" : "@" + account.Tag;
+            Name = display;
+            Sub = tag.Length > 0 && !labelIsPlaceholder ? label : "";
             Dot = RowSync.Status(account.Status);
 
             if (!string.IsNullOrEmpty(account.Error))
@@ -277,7 +324,20 @@ namespace Alvoxa
         public string Name
         {
             get { return _name; }
-            set { Set(ref _name, value); }
+            set
+            {
+                if (Set(ref _name, value))
+                {
+                    Raise("HeaderLabel");
+                }
+            }
+        }
+
+        /// <summary>Discord draws a category name in caps; the real name is kept
+        /// as Discord spelled it for tooltips and searching.</summary>
+        public string HeaderLabel
+        {
+            get { return (_name ?? "").ToUpperInvariant(); }
         }
 
         public string Guild
@@ -396,9 +456,43 @@ namespace Alvoxa
             }
         }
 
+        /// <summary>
+        /// Which category this row belongs to, so a heading can fold the
+        /// channels under it the way Discord does.  Empty for channels that
+        /// sit at the top of the list with no category.
+        /// </summary>
+        public string CategoryId { get; set; }
+
+        private bool _collapsed;
+
+        /// <summary>The category above this row is folded.</summary>
+        public bool Collapsed
+        {
+            get { return _collapsed; }
+            set
+            {
+                if (Set(ref _collapsed, value))
+                {
+                    Raise("RowVisible");
+                    Raise("Chevron");
+                }
+            }
+        }
+
+        /// <summary>The little arrow on a category heading.</summary>
+        public string Chevron
+        {
+            get { return _collapsed ? "\u25B8" : "\u25BE"; }
+        }
+
         public Visibility RowVisible
         {
-            get { return _header ? Visibility.Collapsed : Visibility.Visible; }
+            get
+            {
+                return _header || _collapsed
+                    ? Visibility.Collapsed
+                    : Visibility.Visible;
+            }
         }
 
         public Visibility HeaderVisible
@@ -455,11 +549,19 @@ namespace Alvoxa
         /// <summary>A category heading.  It has no id of its own worth using.</summary>
         public static ChannelRow Heading(string category, string guildId)
         {
+            return Heading(category, guildId, "");
+        }
+
+        /// <summary>A category heading that remembers its id, so it can be folded.</summary>
+        public static ChannelRow Heading(string category, string guildId,
+                                         string categoryId)
+        {
             return new ChannelRow("", guildId)
             {
                 Name = category,
                 Guild = category,
-                IsHeader = true
+                IsHeader = true,
+                CategoryId = categoryId ?? ""
             };
         }
 
@@ -478,6 +580,7 @@ namespace Alvoxa
             Preview = other.Preview;
             IsVoice = other.IsVoice;
             IsHeader = other.IsHeader;
+            CategoryId = other.CategoryId;
             Selected = other.Selected;
         }
     }
@@ -494,6 +597,7 @@ namespace Alvoxa
         private string _avatar = "";
         private bool _talking;
         private bool _muted;
+        private bool _friend;
         private Brush _ring = Theme.Brush("Line2");
 
         public string Id { get; private set; }
@@ -532,6 +636,20 @@ namespace Alvoxa
             }
         }
 
+        /// <summary>True when the listening account already has this person
+        /// as a friend, so the button can offer the other direction.</summary>
+        public bool Friend
+        {
+            get { return _friend; }
+            set
+            {
+                if (Set(ref _friend, value))
+                {
+                    Raise("FriendLabel");
+                }
+            }
+        }
+
         /// <summary>True for the account doing the listening.</summary>
         public bool IsSelf
         {
@@ -560,6 +678,16 @@ namespace Alvoxa
         public Brush AvatarInk { get { return RowSync.AvatarInk(_name); } }
 
         public string MuteLabel { get { return _muted ? "Unmute" : "Mute"; } }
+
+        public string FriendLabel
+        {
+            get { return _friend ? "Remove friend" : "Add friend"; }
+        }
+
+        public Visibility FriendVisibility
+        {
+            get { return _isSelf ? Visibility.Collapsed : Visibility.Visible; }
+        }
 
         public Visibility MuteVisibility
         {
@@ -652,10 +780,13 @@ namespace Alvoxa
             Avatar = member.Avatar;
             Talking = member.Talking;
             Muted = member.LocalMuted;
+            Friend = member.Friend;
             Selected = selected;
             Raise("MuteLabel");
             Raise("MuteVisibility");
             Raise("MutedVisibility");
+            Raise("FriendLabel");
+            Raise("FriendVisibility");
         }
 
         public void Absorb(MemberRow other)
@@ -669,10 +800,11 @@ namespace Alvoxa
             Avatar = other.Avatar;
             Talking = other.Talking;
             Muted = other.Muted;
+            Friend = other.Friend;
         }
     }
 
-    /// <summary>One line in the routing table: who goes where.</summary>
+    /// <summary>One account and its ordered voice-channel route.</summary>
     public sealed class RouteRow : Notify
     {
         private string _initial = "?";
@@ -681,14 +813,12 @@ namespace Alvoxa
         private string _name = "";
         private string _target = "no target yet";
         private Brush _targetBrush = RowSync.Offline;
+        private string _status = "Ready";
+        private int _currentStep = -1;
+        private string _mode = "stay";
 
         public string Id { get; private set; }
-
-        // Where this account is being sent. Empty until it has been placed.
-        public string GuildId = "";
-        public string GuildName = "";
-        public string ChannelId = "";
-        public string ChannelName = "";
+        public List<RouteStep> Steps { get; private set; } = new List<RouteStep>();
 
         public string Initial
         {
@@ -726,6 +856,36 @@ namespace Alvoxa
             set { Set(ref _targetBrush, value); }
         }
 
+        public string Status
+        {
+            get { return _status; }
+            set { Set(ref _status, value ?? ""); }
+        }
+
+        public string Mode
+        {
+            get { return _mode; }
+            set { Set(ref _mode, string.IsNullOrEmpty(value) ? "stay" : value); }
+        }
+
+        public int CurrentStep
+        {
+            get { return _currentStep; }
+            private set
+            {
+                if (Set(ref _currentStep, value))
+                {
+                    Raise(nameof(ProgressText));
+                }
+            }
+        }
+
+        public string ProgressText
+        {
+            get { return CurrentStep < 0 ? "Not started" : "Step " +
+                (CurrentStep + 1) + " of " + Steps.Count; }
+        }
+
         public RouteRow(string id)
         {
             Id = id;
@@ -741,11 +901,13 @@ namespace Alvoxa
         public void Copy(AccountState account, string target)
         {
             var trimmed = (account.Name ?? "").Trim();
+            var tag = (account.Tag ?? "").Trim();
             var label = trimmed.Length == 0 ? account.Id : trimmed;
-            Initial = Initials.Of(label);
-            Avatar = RowSync.Avatar(label);
-            InitialInk = RowSync.AvatarInk(label);
-            Name = label;
+            var display = tag.Length > 0 ? tag : label;
+            Initial = Initials.Of(display);
+            Avatar = RowSync.Avatar(display);
+            InitialInk = RowSync.AvatarInk(display);
+            Name = display;
             if (string.IsNullOrEmpty(target))
             {
                 Target = "no target yet";
@@ -758,16 +920,87 @@ namespace Alvoxa
             }
         }
 
-        /// <summary>Mark this row as heading for a particular channel.</summary>
-        public void Place(string guildId, string guildName, string channelId, string channelName)
+        public bool AddStep(string guildId, string guildName,
+                            string channelId, string channelName)
         {
-            GuildId = guildId ?? "";
-            GuildName = guildName ?? "";
-            ChannelId = channelId ?? "";
-            ChannelName = channelName ?? "";
+            foreach (var step in Steps)
+            {
+                if (step.GuildId == guildId && step.ChannelId == channelId)
+                {
+                    return false;
+                }
+            }
 
-            var channel = ChannelName.Length > 0 ? "#" + ChannelName : ChannelId;
-            Target = GuildName.Length > 0 ? channel + "  ·  " + GuildName : channel;
+            Steps.Add(new RouteStep(guildId, guildName, channelId, channelName));
+            Raise(nameof(ProgressText));
+            RefreshTarget();
+            Status = "Ready";
+            return true;
+        }
+
+        public bool RemoveLastStep()
+        {
+            if (Steps.Count == 0)
+            {
+                return false;
+            }
+            Steps.RemoveAt(Steps.Count - 1);
+            Raise(nameof(ProgressText));
+            if (CurrentStep >= Steps.Count)
+            {
+                CurrentStep = -1;
+            }
+            RefreshTarget();
+            Status = CurrentStep < 0 ? "Ready" : "At step " + (CurrentStep + 1);
+            return true;
+        }
+
+        public void UpdateRouteProgress(string note)
+        {
+            const string prefix = "Route ";
+            if (string.IsNullOrEmpty(note) ||
+                !note.StartsWith(prefix, StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            var separator = note.IndexOf('/');
+            if (separator <= prefix.Length)
+            {
+                return;
+            }
+            int step;
+            if (!int.TryParse(note.Substring(prefix.Length,
+                                             separator - prefix.Length),
+                              out step) ||
+                step < 1 || step > Steps.Count)
+            {
+                return;
+            }
+            CurrentStep = step - 1;
+            Status = note;
+        }
+
+        public void RefreshTarget()
+        {
+            if (Steps.Count == 0)
+            {
+                Target = "no channel assigned";
+                TargetBrush = RowSync.Offline;
+                return;
+            }
+
+            var targets = new List<string>();
+            foreach (var step in Steps)
+            {
+                var channel = step.ChannelName.Length > 0
+                    ? "#" + step.ChannelName
+                    : step.ChannelId;
+                targets.Add(step.GuildName.Length > 0
+                    ? channel + " · " + step.GuildName
+                    : channel);
+            }
+            Target = string.Join("  →  ", targets.ToArray());
             TargetBrush = RowSync.Accent;
         }
 
@@ -779,6 +1012,28 @@ namespace Alvoxa
             Name = other.Name;
             Target = other.Target;
             TargetBrush = other.TargetBrush;
+            Status = other.Status;
+            Steps = new List<RouteStep>(other.Steps);
+            Mode = other.Mode;
+            CurrentStep = other.CurrentStep;
+            Raise(nameof(ProgressText));
+        }
+    }
+
+    public sealed class RouteStep
+    {
+        public string GuildId { get; private set; }
+        public string GuildName { get; private set; }
+        public string ChannelId { get; private set; }
+        public string ChannelName { get; private set; }
+
+        public RouteStep(string guildId, string guildName,
+                         string channelId, string channelName)
+        {
+            GuildId = guildId ?? "";
+            GuildName = guildName ?? "";
+            ChannelId = channelId ?? "";
+            ChannelName = channelName ?? "";
         }
     }
 
@@ -790,6 +1045,7 @@ namespace Alvoxa
         private string _sub = "";
         private string _icon = "";
         private bool _selected;
+        private bool _here;
         private Visibility _visible = Visibility.Visible;
 
         public string Id { get; private set; }
@@ -834,6 +1090,13 @@ namespace Alvoxa
         {
             get { return _selected; }
             set { Set(ref _selected, value); }
+        }
+
+        /// <summary>At least one picked account is a member of this server.</summary>
+        public bool Here
+        {
+            get { return _here; }
+            set { Set(ref _here, value); }
         }
 
         public GuildTileRow(string id, string name)
@@ -893,6 +1156,8 @@ namespace Alvoxa
         private Brush _ink = RowSync.Offline;
         private Visibility _edited = Visibility.Collapsed;
         private Visibility _hasReactions = Visibility.Collapsed;
+        private Visibility _hasReply = Visibility.Collapsed;
+        private string _replySummary = "";
         private bool _self;
         private bool _selected;
         private string _signature = "";
@@ -910,6 +1175,54 @@ namespace Alvoxa
         /// <summary>For the author's picture.</summary>
         public string AuthorId { get; private set; }
         public string AuthorAvatar { get; private set; }
+
+        /// <summary>When the message was sent, for grouping runs of them.</summary>
+        public DateTime When { get; private set; }
+
+        /// <summary>Join/leave notices never group with a real message.</summary>
+        public bool IsSystem { get; private set; }
+
+        private bool _grouped;
+
+        /// <summary>True when this is another message in a run by the same
+        /// author: Discord then hides the picture and the name, and only the
+        /// text is drawn under the first message of the run.</summary>
+        public bool Grouped
+        {
+            get { return _grouped; }
+            set
+            {
+                if (Set(ref _grouped, value))
+                {
+                    Raise("HeadVisible");
+                    Raise("NameVisible");
+                }
+            }
+        }
+
+        public Visibility HeadVisible
+        {
+            get { return _grouped ? Visibility.Collapsed : Visibility.Visible; }
+        }
+
+        public Visibility NameVisible
+        {
+            get { return _grouped ? Visibility.Collapsed : Visibility.Visible; }
+        }
+
+        private static DateTime ParseWhen(string text)
+        {
+            if (string.IsNullOrEmpty(text))
+            {
+                return DateTime.MinValue;
+            }
+            DateTime when;
+            return DateTime.TryParse(text, System.Globalization.CultureInfo.InvariantCulture,
+                                     System.Globalization.DateTimeStyles.RoundtripKind,
+                                     out when)
+                ? when
+                : DateTime.MinValue;
+        }
 
         public System.Collections.ObjectModel.ObservableCollection<ReactionRow> Reactions { get; private set; }
 
@@ -976,6 +1289,18 @@ namespace Alvoxa
             set { Set(ref _hasReactions, value); }
         }
 
+        public Visibility HasReply
+        {
+            get { return _hasReply; }
+            set { Set(ref _hasReply, value); }
+        }
+
+        public string ReplySummary
+        {
+            get { return _replySummary; }
+            set { Set(ref _replySummary, value); }
+        }
+
         public bool Self
         {
             get { return _self; }
@@ -1010,8 +1335,28 @@ namespace Alvoxa
                     : "(no text)";
 
             Clock = ClockOf(message.At);
+            When = ParseWhen(message.At);
+            IsSystem = message.System;
             Edited = message.Edited ? Visibility.Visible : Visibility.Collapsed;
             Self = message.Self;
+            if (!string.IsNullOrEmpty(message.ReplyToId))
+            {
+                var who = message.ReplyAuthor.Length > 0 ? "@" + message.ReplyAuthor : "a message";
+                var snippet = (message.ReplyContent ?? "").Replace("\r", " ").Replace("\n", " ").Trim();
+                if (snippet.Length > 70)
+                {
+                    snippet = snippet.Substring(0, 67) + "...";
+                }
+                ReplySummary = snippet.Length > 0
+                    ? "↩ " + who + ": " + snippet
+                    : "↩ Replying to " + who;
+                HasReply = Visibility.Visible;
+            }
+            else
+            {
+                ReplySummary = "";
+                HasReply = Visibility.Collapsed;
+            }
 
             // The files only change when the message does, so they are rebuilt
             // on a signature rather than on every state tick.
@@ -1056,6 +1401,8 @@ namespace Alvoxa
             Edited = other.Edited;
             HasReactions = other.HasReactions;
             Self = other.Self;
+            When = other.When;
+            IsSystem = other.IsSystem;
             _signature = other._signature;
             _files = other._files;
 
@@ -1286,9 +1633,15 @@ namespace Alvoxa
             UserId = account.UserId ?? "";
             AvatarHash = account.AvatarHash ?? "";
             ServerCount = account.Guilds == null ? -1 : account.Guilds.Count;
-            Detail = account.LoggedIn
-                ? (account.Tag.Length > 0 ? account.Tag : "connected")
-                : (account.Error.Length > 0 ? account.Error : "not connected");
+            Detail = !account.LoggedIn
+                ? (account.Error.Length > 0 ? account.Error : "not connected")
+                : account.InVoice
+                    ? ("In " +
+                      (string.IsNullOrEmpty(account.VoiceChannelName)
+                          ? "voice"
+                          : "#" + account.VoiceChannelName) +
+                      (account.Playing ? " · playing" : ""))
+                    : (account.Tag.Length > 0 ? account.Tag : "connected");
             Dot = account.LoggedIn ? RowSync.Online : RowSync.Offline;
             Name = account.Name.Length > 0 ? account.Name : account.Id;
         }
@@ -1385,8 +1738,28 @@ namespace Alvoxa
         /// Say where this account stands with the picked server:
         /// <paramref name="inServer"/> is null while no server is picked.
         /// </summary>
-        public void FitInServer(bool? inServer)
+        public void FitInServer(bool? inServer, AccountState account = null,
+                                string guildId = "", string channelId = "")
         {
+            // Voice wins over the server line: an account that is already
+            // sitting somewhere is the thing the user needs to see before
+            // pressing Join, so they can skip it or move it deliberately.
+            if (account != null && account.InVoice)
+            {
+                var same = account.VoiceGuildId == guildId &&
+                           account.VoiceChannelId == channelId &&
+                           channelId.Length > 0;
+                var where = string.IsNullOrEmpty(account.VoiceChannelName)
+                    ? "voice"
+                    : "#" + account.VoiceChannelName;
+                Chip = same
+                    ? "already in this voice channel"
+                    : "in " + where;
+                ChipTint = same ? RowSync.GoodFill : RowSync.WarnFill;
+                ChipInk = same ? RowSync.GoodInk : RowSync.Accent;
+                return;
+            }
+
             if (inServer == null)
             {
                 Chip = ServerCount < 0
@@ -1399,7 +1772,7 @@ namespace Alvoxa
 
             if (inServer.Value)
             {
-                Chip = "in this server";
+                Chip = "in this server · not in voice";
                 ChipTint = RowSync.GoodFill;
                 ChipInk = RowSync.GoodInk;
             }

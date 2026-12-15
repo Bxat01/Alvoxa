@@ -47,10 +47,15 @@ from us or from a library ends up in the log instead of corrupting the pipe.
 | `guilds` | every server any account is in |
 | `capabilities` | python / discord / davey / opus / listen / speaker / ffmpeg |
 
+Capability probes run in the background after the initial account snapshot;
+the first snapshot marks them with `_pending: true`.
+
 Tokens are **not** in this event. `accounts.get` returns one, for editing.
 
-State is pushed immediately on any change, then on a 0.7 s tick while anything
-is moving, and as a 7 s heartbeat when nothing is.
+State changes mark the engine dirty and are published by the pump on its next
+0.35 s tick while work is active. When idle, the pump publishes a heartbeat
+every ten ticks (about 3.5 s). The server also publishes one snapshot when it
+starts.
 
 ## Commands
 
@@ -89,6 +94,8 @@ is moving, and as a 7 s heartbeat when nothing is.
 | cmd | args |
 | --- | --- |
 | `guilds.list` | — |
+| `guilds.assetTargets` | `id` → servers and emoji/sticker upload permissions |
+| `guilds.assetUpload` | `id`, `guild_id`, `source` (local path or Discord CDN URL), `kind`, `name` |
 | `channels.voice` | `guild_id` |
 | `channels.search` | `query`, `guild_id?`, `limit?` — server name counts too |
 
@@ -100,7 +107,21 @@ is moving, and as a 7 s heartbeat when nothing is.
 | `voice.leave` | `ids` (empty = everyone in voice) |
 | `voice.state` | `ids`, `mute?`, `deaf?` — only the keys given are changed |
 | `voice.move` | `id`, `guild_id`, `channel_id` |
-| `voice.route` | `intents: [{id, guild_id, channel_id}]` |
+| `voice.moveAll` | `ids`, `guild_id`, `channel_id`, `delay?`, `mute?`, `deaf?` — one channel for everyone, staggered |
+| `voice.ghost` | `ids`, `on?` — keep accounts connected while their presence reads invisible |
+| `voice.route` | `intents: [{id, guild_id, channel_id}]` or `plans: [{id, mode, interval, steps: [{guild_id, channel_id, channel_name}]}]` |
+| `voice.routeStop` | `ids?` — stop active plans without leaving voice |
+
+`voice.moveAll` leaves `mute` and `deaf` at each account's current state when
+they are omitted. `voice.ghost` changes presence only: Discord has no invisible
+voice join, because the voice-state update that joins a channel is what lists
+the account in it.
+
+Route plans accept `stay`, `sequence_once`, or `cycle`; the interval is 5-3600
+seconds. Every selected account must be online and in each destination server.
+Starting a manual join or leave for an account cancels that account's route.
+Repeated in-flight joins to the same server, channel, and mute state share one
+connection attempt; a different target supersedes the older attempt.
 
 ### playback
 

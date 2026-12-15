@@ -90,9 +90,21 @@
     <Grid Grid.Row="1">
       <Grid.ColumnDefinitions>
         <ColumnDefinition Width="78" />
-        <ColumnDefinition Width="232" />
-        <ColumnDefinition Width="*" />
+        <ColumnDefinition x:Name="ChannelsColumn" Width="232" MinWidth="170" MaxWidth="460" />
+        <ColumnDefinition Width="*" MinWidth="320" />
       </Grid.ColumnDefinitions>
+
+      <!-- Drag the edge between the channel list and the messages. -->
+      <GridSplitter Grid.Column="1"
+                    HorizontalAlignment="Right"
+                    VerticalAlignment="Stretch"
+                    Width="6"
+                    Background="Transparent"
+                    ResizeBehavior="PreviousAndNext"
+                    ResizeDirection="Columns"
+                    Panel.ZIndex="20"
+                    Cursor="SizeWE"
+                    ToolTip="Drag to resize the channel list" />
 
       <!-- server rail -->
       <Border Grid.Column="0"
@@ -210,22 +222,54 @@
                 <ItemsControl.ItemTemplate>
                   <DataTemplate>
                     <Grid Visibility="{Binding Visible}">
-                      <!-- a category heading, straight from the server -->
-                      <TextBlock Text="{Binding Name}"
-                                 Visibility="{Binding HeaderVisible}"
-                                 Style="{StaticResource TCap}"
-                                 FontWeight="SemiBold"
-                                 Margin="10,12,10,4"
-                                 TextTrimming="CharacterEllipsis" />
+                      <!-- a category heading, straight from the server; click
+                           it to fold the channels under it, as in Discord -->
+                      <Border Visibility="{Binding HeaderVisible}"
+                              Background="Transparent"
+                              CornerRadius="5"
+                              Cursor="Hand"
+                              Margin="6,10,6,2"
+                              Padding="4,2,4,2"
+                              Tag="{Binding}"
+                              MouseLeftButtonUp="OnCategoryToggle"
+                              ToolTip="Click to fold or open this category">
+                        <StackPanel Orientation="Horizontal">
+                          <TextBlock Text="{Binding Chevron}"
+                                     FontSize="9"
+                                     Foreground="{DynamicResource Text3}"
+                                     Margin="0,0,6,0"
+                                     VerticalAlignment="Center" />
+                          <TextBlock Text="{Binding HeaderLabel}"
+                                     Style="{StaticResource TCap}"
+                                     FontWeight="SemiBold"
+                                     TextTrimming="CharacterEllipsis"
+                                     VerticalAlignment="Center"
+                                     ToolTip="{Binding Name}" />
+                        </StackPanel>
+                      </Border>
 
                       <Border x:Name="ChannelBox"
                               Visibility="{Binding RowVisible}"
                               CornerRadius="7"
                               Padding="9,7"
                               Cursor="Hand"
-                              Background="Transparent"
                               ToolTip="{Binding Sub}"
                               MouseLeftButtonUp="OnChannel">
+                        <Border.Style>
+                          <Style TargetType="Border">
+                            <Setter Property="Background" Value="Transparent" />
+                            <Style.Triggers>
+                              <!-- Discord lights a channel up under the
+                                   pointer.  A selected row keeps its stronger
+                                   colour because the template trigger below
+                                   outranks this style trigger. -->
+                              <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="Background"
+                                        Value="{DynamicResource Bg2}" />
+                              </Trigger>
+                            </Style.Triggers>
+                          </Style>
+                        </Border.Style>
                         <Grid>
                           <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
@@ -244,17 +288,25 @@
                                      Foreground="{DynamicResource Text3}" />
 
                           <!-- A padlock, the way Discord marks a channel that
-                               is not open to everyone. -->
-                          <TextBlock Grid.Column="0"
-                                     x:Name="ChannelLock"
-                                     Text="&#x1F512;"
-                                     FontFamily="Segoe UI Emoji, Segoe UI"
-                                     FontSize="10"
-                                     Margin="0,1,0,0"
-                                     HorizontalAlignment="Right"
-                                     VerticalAlignment="Top"
-                                     Visibility="{Binding LockVisible}"
-                                     ToolTip="This channel is private or hidden" />
+                               is not open to everyone.  It sits after the
+                               name so it cannot hide behind the #. -->
+                          <StackPanel Grid.Column="2"
+                                      Orientation="Horizontal"
+                                      VerticalAlignment="Center">
+                            <TextBlock x:Name="ChannelLock"
+                                       Text="&#x1F512;"
+                                       FontFamily="Segoe UI Emoji, Segoe UI"
+                                       FontSize="9"
+                                       Margin="6,0,0,0"
+                                       VerticalAlignment="Center"
+                                       Visibility="{Binding LockVisible}"
+                                       ToolTip="This channel is private or hidden" />
+                            <TextBlock Text="{Binding Members}"
+                                       Visibility="{Binding MembersVisible}"
+                                       Style="{StaticResource TCap}"
+                                       Margin="6,0,0,0"
+                                       VerticalAlignment="Center" />
+                          </StackPanel>
 
                           <local:EmojiText x:Name="ChannelName"
                                            Grid.Column="1"
@@ -263,13 +315,6 @@
                                            VerticalAlignment="Center"
                                            TextTrimming="CharacterEllipsis"
                                            Foreground="{DynamicResource Text2}" />
-
-                          <TextBlock Grid.Column="2"
-                                     Text="{Binding Members}"
-                                     Visibility="{Binding MembersVisible}"
-                                     Style="{StaticResource TCap}"
-                                     Margin="6,0,0,0"
-                                     VerticalAlignment="Center" />
                         </Grid>
                       </Border>
                     </Grid>
@@ -406,14 +451,17 @@
                 <DataTemplate>
                   <Grid Margin="12,4">
                     <Grid.ColumnDefinitions>
-                      <ColumnDefinition Width="Auto" />
+                      <!-- Fixed, so a grouped message keeps the text indented
+                           under the name instead of sliding left. -->
+                      <ColumnDefinition Width="50" />
                       <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
 
                     <Grid Grid.Column="0"
                           Width="38" Height="38"
                           VerticalAlignment="Top"
-                          Margin="0,0,12,0">
+                          Margin="0,0,12,0"
+                          Visibility="{Binding HeadVisible}">
                       <Border CornerRadius="19"
                               Background="{Binding Avatar}">
                         <TextBlock Text="{Binding Initial}"
@@ -429,7 +477,14 @@
                     </Grid>
 
                     <StackPanel Grid.Column="1">
-                      <StackPanel Orientation="Horizontal">
+                      <TextBlock Text="{Binding ReplySummary}"
+                                 Style="{StaticResource TCap}"
+                                 FontSize="11"
+                                 Margin="0,0,0,2"
+                                 TextTrimming="CharacterEllipsis"
+                                 Visibility="{Binding HasReply}" />
+                      <StackPanel Orientation="Horizontal"
+                                  Visibility="{Binding NameVisible}">
                         <TextBlock Text="{Binding Author}"
                                    Style="{StaticResource TRow}"
                                    FontWeight="SemiBold"
@@ -743,6 +798,29 @@
               </Grid>
             </Border>
 
+            <Border x:Name="ReplyingBar"
+                    Style="{StaticResource Bar}"
+                    Margin="0,0,0,8"
+                    Visibility="Collapsed">
+              <Grid>
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Grid.Column="0"
+                           x:Name="ReplyingText"
+                           Style="{StaticResource TCap}"
+                           VerticalAlignment="Center"
+                           TextTrimming="CharacterEllipsis"
+                           Text="Replying to a message" />
+                <Button Grid.Column="1"
+                        Content="Cancel"
+                        Style="{StaticResource BtnFlat}"
+                        Padding="10,1" MinHeight="24" FontSize="11"
+                        Click="OnCancelReply" />
+              </Grid>
+            </Border>
+
             <Border x:Name="EditingBar"
                     Style="{StaticResource Bar}"
                     Margin="0,0,0,8"
@@ -770,18 +848,68 @@
               <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
               </Grid.ColumnDefinitions>
 
               <local:ComposerBox x:Name="ComposerBox" Grid.Column="0" />
 
-              <Button x:Name="SendButton"
+              <Button x:Name="MentionButton"
                       Grid.Column="1"
+                      Content="&#xE77B;"
+                      FontFamily="Segoe MDL2 Assets"
+                      Style="{StaticResource Btn}"
+                      MinHeight="42" MinWidth="46"
+                      Margin="10,0,0,0"
+                      VerticalAlignment="Bottom"
+                      Click="OnMention"
+                      ToolTip="Mention someone — pick a member and the @ goes in the box" />
+
+              <Button x:Name="SendButton"
+                      Grid.Column="2"
                       Content="Send"
                       Style="{StaticResource BtnPrimary}"
                       MinHeight="42" MinWidth="86"
-                      Margin="10,0,0,0"
+                      Margin="8,0,0,0"
                       VerticalAlignment="Bottom"
                       Click="OnSend" />
+
+              <!-- The mention picker, right above the compose box. -->
+              <Popup x:Name="MentionPopup"
+                     PlacementTarget="{Binding ElementName=MentionButton}"
+                     Placement="Top"
+                     StaysOpen="False"
+                     AllowsTransparency="True">
+                <Border Background="{DynamicResource Bg1}"
+                        BorderBrush="{DynamicResource Line2}"
+                        BorderThickness="1"
+                        CornerRadius="10"
+                        Padding="8"
+                        Width="290"
+                        MaxHeight="300">
+                  <DockPanel LastChildFill="True">
+                    <TextBlock DockPanel.Dock="Top"
+                               Text="Mention someone"
+                               Style="{StaticResource TSection}"
+                               Margin="2,0,0,6" />
+                    <TextBox x:Name="MentionSearch"
+                             DockPanel.Dock="Top"
+                             MinHeight="30"
+                             Margin="0,0,0,6"
+                             Tag="search a member"
+                             TextChanged="OnMentionSearch" />
+                    <TextBlock x:Name="MentionHint"
+                               DockPanel.Dock="Bottom"
+                               Style="{StaticResource TCap}"
+                               TextWrapping="Wrap"
+                               Margin="2,6,0,0"
+                               Text="The account has to see this server." />
+                    <ScrollViewer VerticalScrollBarVisibility="Auto"
+                                  HorizontalScrollBarVisibility="Disabled">
+                      <StackPanel x:Name="MentionList" />
+                    </ScrollViewer>
+                  </DockPanel>
+                </Border>
+              </Popup>
             </Grid>
 
             <TextBlock x:Name="SendNote"

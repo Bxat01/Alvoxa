@@ -10,51 +10,24 @@ using System.Windows.Media.Imaging;
 namespace Alvoxa
 {
     /// <summary>
-    /// Custom emoji pictures, fetched once and then kept.
+    /// Custom emoji pictures, fetched once and kept in memory.
     ///
     /// Discord writes a custom emoji as &lt;:name:id&gt; and the id is the
-    /// whole of its address on the CDN, so a picture is one download and the
-    /// file then lives in %LOCALAPPDATA%\Alvoxa\emojis.  Nothing is uploaded
-    /// anywhere - this only ever reads.
+    /// whole of its address on the CDN. Nothing is written to disk.
     /// </summary>
     public static class EmojiImages
     {
         private static readonly Dictionary<string, ImageSource> Ready =
             new Dictionary<string, ImageSource>();
-        private static readonly HashSet<string> Failed = new HashSet<string>();
+        private static readonly Dictionary<string, DateTime> FailedAt =
+            new Dictionary<string, DateTime>();
         private static readonly Dictionary<string, List<Action<ImageSource>>> Waiting =
             new Dictionary<string, List<Action<ImageSource>>>();
         private static readonly object Gate = new object();
-        private static string _folder;
-
-        private static string Folder()
-        {
-            if (_folder != null)
-            {
-                return _folder;
-            }
-            var root = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-            _folder = Path.Combine(root, "Alvoxa", "emojis");
-            try
-            {
-                Directory.CreateDirectory(_folder);
-            }
-            catch (Exception)
-            {
-                // A read-only profile just means every emoji is downloaded
-                // again next time; not worth telling anyone about.
-            }
-            return _folder;
-        }
 
         private static string Key(string id, bool animated)
         {
             return (animated ? "a" : "s") + id;
-        }
-
-        private static string FileOf(string id, bool animated)
-        {
-            return Path.Combine(Folder(), id + (animated ? ".gif" : ".png"));
         }
 
         // ------------------------------------------------------------------
@@ -63,14 +36,9 @@ namespace Alvoxa
         // WPF draws the emoji characters in Segoe UI Emoji in black and white:
         // it never asks the font for its colour layers.  Discord itself draws
         // emoji with Twemoji, so the same pictures are fetched here and cached
-        // like any custom emoji.  The character itself stays as the fallback,
+        // like any custom emoji. The character itself stays as the fallback,
         // so an emoji still reads even with no network at all.
         // ------------------------------------------------------------------
-        private static string UnicodeFileOf(string code)
-        {
-            return Path.Combine(Folder(), "u-" + code + ".png");
-        }
-
         private static string UnicodeUrlOf(string code)
         {
             return "https://cdn.jsdelivr.net/gh/twitter/twemoji@14.0.2/assets/72x72/" +
@@ -93,12 +61,12 @@ namespace Alvoxa
                 {
                     return found;
                 }
-                if (Failed.Contains(key))
+                if (RecentlyFailed(key))
                 {
                     return null;
                 }
             }
-            return FromPath(UnicodeFileOf(code), key);
+            return null;
         }
 
         /// <summary>Ask for the colour picture of a run of emoji characters.</summary>
@@ -116,8 +84,7 @@ namespace Alvoxa
 
             // A null callback still starts the download, so the next row with
             // the same emoji has the picture at once.
-            FetchFrom("u-" + code, UnicodeUrlOf(code), UnicodeFileOf(code),
-                      ready ?? delegate { });
+            FetchFrom("u-" + code, UnicodeUrlOf(code), ready ?? delegate { });
         }
 
         /// <summary>
@@ -171,7 +138,7 @@ namespace Alvoxa
                     return found;
                 }
             }
-            return FromDisk(id, animated);
+            return null;
         }
 
         /// <summary>
@@ -189,12 +156,38 @@ namespace Alvoxa
                 ready(null);
                 return;
             }
-            FetchFrom(Key(id, animated), UrlOf(id, animated), FileOf(id, animated), ready);
+            FetchFrom(Key(id, animated), UrlOf(id, animated), ready);
+        }
+
+        /// <summary>
+        /// Forget every picture held in memory so images are fetched again.
+        /// </summary>
+        public static void ClearMemory()
+        {
+            lock (Gate)
+            {
+                Ready.Clear();
+                FailedAt.Clear();
+            }
+            // The shared decoded-picture cache holds the same emoji; clearing
+            // one without the other would make "clear" look like a no-op.
+            NetCache.ClearMemory();
+        }
+
+        private static bool RecentlyFailed(string key)        {
+            DateTime when;
+            if (!FailedAt.TryGetValue(key, out when))
+            {
+                return false;
+            }
+            // A picture that failed once is tried again later: the usual cause
+            // is the network not being up yet, not a missing emoji. Five
+            // minutes keeps a genuinely dead id from being hammered.
+            return (DateTime.UtcNow - when).TotalMinutes < 5.0;
         }
 
         /// <summary>The shared download path, whatever the picture came from.</summary>
-        private static void FetchFrom(string key, string url, string path,
-                                      Action<ImageSource> ready)
+        private static void FetchFrom(string key, string url, Action<ImageSource> ready)
         {
             lock (Gate)
             {
@@ -203,7 +196,7 @@ namespace Alvoxa
                     ready(Ready[key]);
                     return;
                 }
-                if (Failed.Contains(key))
+                if (RecentlyFailed(key))
                 {
                     ready(null);
                     return;
@@ -219,99 +212,20 @@ namespace Alvoxa
 
             Task.Run(delegate
             {
-                var image = Download(url, path);
+                var image = Download(url);
                 Deliver(key, image);
             });
         }
 
-        private static ImageSource Download(string url, string path)
+        private static ImageSource Download(string url)
         {
-            try
-            {
-                byte[] data = null;
-                if (File.Exists(path))
-                {
-                    data = File.ReadAllBytes(path);
-                }
-                else
-                {
-                    using (var client = new WebClient())
-                    {
-                        client.Headers["User-Agent"] = "Alvoxa";
-                        data = client.DownloadData(url);
-                    }
-                    try
-                    {
-                        File.WriteAllBytes(path, data);
-                    }
-                    catch (Exception)
-                    {
-                        // Not being able to keep it is not a reason not to show it.
-                    }
-                }
-                return Decode(data);
-            }
-            catch (Exception)
-            {
-                return null;
-            }
-        }
-
-        private static ImageSource Decode(byte[] data)
-        {
-            if (data == null || data.Length == 0)
-            {
-                return null;
-            }
-            try
-            {
-                var image = new BitmapImage();
-                image.BeginInit();
-                image.CacheOption = BitmapCacheOption.OnLoad;
-                image.StreamSource = new MemoryStream(data);
-                image.EndInit();
-                image.Freeze();
-                return image;
-            }
-            catch (Exception)
-            {
-                return null;
-            }
-        }
-
-        private static ImageSource FromDisk(string id, bool animated)
-        {
-            return FromPath(FileOf(id, animated), Key(id, animated));
-        }
-
-        private static ImageSource FromPath(string path, string key)
-        {
-            if (!File.Exists(path))
-            {
-                return null;
-            }
-            var image = Decode(ReadAll(path));
-            if (image == null)
-            {
-                return null;
-            }
-            lock (Gate)
-            {
-                Ready[key] = image;
-            }
-            return image;
-        }
-
-        private static byte[] ReadAll(string path)
-        {
-            try
-            {
-                return File.ReadAllBytes(path);
-            }
-            catch (Exception)
-            {
-                return null;
-            }
+            // NetCache owns one keep-alive HttpClient, a bounded number of
+            // parallel downloads, a disk cache under %LOCALAPPDATA% and a
+            // decode at the size the emoji is drawn.  A channel with dozens of
+            // custom emoji used to open a fresh WebClient - and so a fresh TLS
+            // connection - for every single one, which is what made the picker
+            // crawl.
+            return NetCache.Get(url, 48);
         }
 
         private static void Deliver(string key, ImageSource image)
@@ -323,10 +237,11 @@ namespace Alvoxa
                 Waiting.Remove(key);
                 if (image == null)
                 {
-                    Failed.Add(key);
+                    FailedAt[key] = DateTime.UtcNow;
                 }
                 else
                 {
+                    FailedAt.Remove(key);
                     Ready[key] = image;
                 }
             }

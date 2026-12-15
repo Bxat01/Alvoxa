@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
@@ -34,6 +35,7 @@ namespace Alvoxa
             new ObservableCollection<VoiceAccountRow>();
         private readonly ObservableCollection<VoiceMemberRow> _members =
             new ObservableCollection<VoiceMemberRow>();
+        private readonly HashSet<string> _pendingSliders = new HashSet<string>();
 
         private EngineState _state = new EngineState();
         private string _guildId = "";
@@ -42,14 +44,17 @@ namespace Alvoxa
         private string _serverTerm = "";
         private string _channelTerm = "";
         private string _accountTerm = "";
+        private string _pendingFocusAccountId = "";
 
-        private bool _channelsBusy;
-        private bool _membersBusy;
+        private long _channelsRequestVersion;
+        private long _membersRequestVersion;
+        private long _channelSearchVersion;
+        private string _pendingChannelId = "";
+        private System.Windows.Threading.DispatcherTimer _channelSearchTimer;
         private bool _loadedOnce;
 
         private bool _syncing;
         private System.Windows.Threading.DispatcherTimer _settle;
-        private string _pendingSlider = "";
 
         // False until the constructor has finished. A Slider raises ValueChanged
         // while the XAML is still being read - the debounce timer does not exist
@@ -74,6 +79,7 @@ namespace Alvoxa
             {
                 _channelTerm = ChannelSearch.Text.Trim();
                 PaintChannels();
+                QueueChannelIdSearch();
             };
             AccountSearch.TextChanged += delegate
             {
@@ -86,7 +92,108 @@ namespace Alvoxa
                 Interval = TimeSpan.FromMilliseconds(300)
             };
             _settle.Tick += OnSettle;
+            _channelSearchTimer = new System.Windows.Threading.DispatcherTimer
+            {
+                Interval = TimeSpan.FromMilliseconds(350)
+            };
+            _channelSearchTimer.Tick += delegate
+            {
+                _channelSearchTimer.Stop();
+                SearchChannelId();
+            };
             _ready = true;
+
+        }
+
+        private void OnVoiceScrollSizeChanged(object sender, SizeChangedEventArgs e)
+        {
+            UpdateVoiceRootHeight();
+        }
+
+        private void UpdateVoiceRootHeight()
+        {
+            if (VoiceScroll == null || VoiceRoot == null)
+            {
+                return;
+            }
+            double width = VoiceRoot.ActualWidth > 0 ? VoiceRoot.ActualWidth : VoiceScroll.ViewportWidth;
+            if (width > 0 && width < 720)
+            {
+                VoiceRoot.Height = double.NaN;
+                return;
+            }
+            double vh = VoiceScroll.ViewportHeight;
+            if (vh > 0)
+            {
+                VoiceRoot.Height = Math.Max(640, vh - 48);
+            }
+        }
+
+        private void OnVoiceRootSizeChanged(object sender, SizeChangedEventArgs e)
+        {
+            if (ServerPanel == null || ChannelPanel == null || AccountsPanel == null ||
+                ServerColumn == null || ChannelColumn == null || AccountsColumn == null ||
+                PanelRow0 == null || PanelRow1 == null || PanelRow2 == null)
+            {
+                return;
+            }
+
+            double width = e.NewSize.Width;
+            ServerPanel.Visibility = Visibility.Visible;
+            ChannelPanel.Visibility = Visibility.Visible;
+            AccountsPanel.Visibility = Visibility.Visible;
+
+            if (width < 720)
+            {
+                PanelRow0.Height = GridLength.Auto;
+                PanelRow1.Height = GridLength.Auto;
+                PanelRow2.Height = GridLength.Auto;
+
+                ServerColumn.Width = new GridLength(1, GridUnitType.Star);
+                ChannelColumn.Width = new GridLength(0);
+                AccountsColumn.Width = new GridLength(0);
+                AccountsColumn.MinWidth = 0;
+
+                Grid.SetColumn(ServerPanel, 0);
+                Grid.SetRow(ServerPanel, 0);
+                ServerPanel.Margin = new Thickness(0, 0, 0, 12);
+                ServerPanel.MaxHeight = 260;
+
+                Grid.SetColumn(ChannelPanel, 0);
+                Grid.SetRow(ChannelPanel, 1);
+                ChannelPanel.Margin = new Thickness(0, 0, 0, 12);
+                ChannelPanel.MaxHeight = 300;
+
+                Grid.SetColumn(AccountsPanel, 0);
+                Grid.SetRow(AccountsPanel, 2);
+                AccountsPanel.MaxHeight = 420;
+            }
+            else
+            {
+                PanelRow0.Height = new GridLength(1, GridUnitType.Star);
+                PanelRow1.Height = GridLength.Auto;
+                PanelRow2.Height = GridLength.Auto;
+
+                Grid.SetColumn(ServerPanel, 0);
+                Grid.SetRow(ServerPanel, 0);
+                ServerPanel.Margin = new Thickness(0, 0, 12, 0);
+                ServerPanel.MaxHeight = double.PositiveInfinity;
+
+                Grid.SetColumn(ChannelPanel, 1);
+                Grid.SetRow(ChannelPanel, 0);
+                ChannelPanel.Margin = new Thickness(0, 0, 12, 0);
+                ChannelPanel.MaxHeight = double.PositiveInfinity;
+
+                Grid.SetColumn(AccountsPanel, 2);
+                Grid.SetRow(AccountsPanel, 0);
+                AccountsPanel.MaxHeight = double.PositiveInfinity;
+
+                ServerColumn.Width = new GridLength(Math.Max(175, Math.Min(220, width * 0.23)));
+                ChannelColumn.Width = new GridLength(Math.Max(220, Math.Min(300, width * 0.32)));
+                AccountsColumn.Width = new GridLength(1, GridUnitType.Star);
+                AccountsColumn.MinWidth = 220;
+            }
+            UpdateVoiceRootHeight();
         }
 
         // -- state -------------------------------------------------------
@@ -119,6 +226,13 @@ namespace Alvoxa
             _syncing = true;
             try
             {
+                PlaybackStatus.Text = playback.Playing > 0
+                    ? "NOW PLAYING"
+                    : playback.Running
+                        ? "STARTING"
+                        : playback.Path.Length > 0
+                            ? "STOPPED"
+                            : "NOT PLAYING";
                 if (playback.Path.Length > 0)
                 {
                     TrackName.Text = playback.Name.Length > 0 ? playback.Name : playback.Path;
@@ -131,19 +245,25 @@ namespace Alvoxa
                 TrackClock.Text = Clock(playback.Position) + " / " + Clock(playback.Duration);
 
                 var duration = playback.Duration;
-                PlayedColumn.Width = duration > 0.01
-                    ? new GridLength(Math.Max(0.0, Math.Min(1.0, playback.Position / duration)), GridUnitType.Star)
-                    : new GridLength(0, GridUnitType.Star);
+                if (!_pendingSliders.Contains("seek"))
+                {
+                    TrackSlider.Maximum = Math.Max(0.0, duration);
+                    TrackSlider.Value = Math.Max(0.0,
+                        Math.Min(playback.Position, TrackSlider.Maximum));
+                }
+                TrackSlider.IsEnabled = duration > 0.0 && playback.Path.Length > 0;
+                BackButton.IsEnabled = playback.Path.Length > 0;
+                ForwardButton.IsEnabled = playback.Path.Length > 0;
 
                 // The engine's own value wins unless the user is mid-drag, or
                 // their slider would snap back under the cursor.
                 if (_settle != null && !_settle.IsEnabled)
                 {
-                    if (_pendingSlider != "volume")
+                    if (!_pendingSliders.Contains("volume"))
                     {
                         VolumeSlider.Value = playback.Volume * 100.0;
                     }
-                    if (_pendingSlider != "boost")
+                    if (!_pendingSliders.Contains("boost"))
                     {
                         BoostSlider.Value = playback.Boost * 100.0;
                     }
@@ -170,8 +290,8 @@ namespace Alvoxa
                 : "no server picked";
 
             Subtitle.Text = server + "  ·  " + where +
-                            ".  Pick who goes with the ticks, then Join.  Playback goes to " +
-                            "the accounts that are playing.";
+                            ".  Choose account(s), then Join / move selected. " +
+                            "Playing accounts keep their shared position when you add them.";
         }
 
         // -- servers -----------------------------------------------------
@@ -341,6 +461,7 @@ namespace Alvoxa
             _guildId = id;
             _channelId = "";
             _channelName = "";
+            _membersRequestVersion++;
             _channels.Clear();
             _members.Clear();
             InsideTitle.Text = "Inside the channel";
@@ -365,10 +486,11 @@ namespace Alvoxa
         // -- channels ----------------------------------------------------
 
         /// <summary>
-        /// Land on one channel, called from Mini Discord's voice panel so a
-        /// click there is the same as walking here and picking it.
+        /// Land on one channel from Mini Discord and select the account that
+        /// was driving that page.
         /// </summary>
-        public void Focus(string guildId, string guildName, string channelId, string channelName)
+        public void Focus(string guildId, string guildName, string channelId,
+                          string channelName, string accountId = "")
         {
             if (guildId.Length == 0)
             {
@@ -383,12 +505,15 @@ namespace Alvoxa
                 return;
             }
 
+            _pendingFocusAccountId = accountId;
+            ApplyFocusedAccount();
             _channelId = channelId;
             _channelName = channelName;
             foreach (var row in _channels)
             {
                 row.Selected = row.Id == _channelId;
             }
+            PaintAccounts();
             UpdateSubtitle();
             LoadMembers();
         }
@@ -400,27 +525,36 @@ namespace Alvoxa
         /// </summary>
         private async void LoadChannels()
         {
-            if (_guildId.Length == 0 || _channelsBusy)
+            var version = ++_channelsRequestVersion;
+            var guildId = _guildId;
+            if (guildId.Length == 0)
             {
                 return;
             }
 
-            var account = AccountForGuild(_guildId);
+            var account = AccountForGuild(guildId);
             if (account == null)
             {
-                InsideHint.Text = "No connected account is in that server, so its channels cannot be read.";
+                if (version == _channelsRequestVersion && guildId == _guildId)
+                {
+                    InsideHint.Text = "No connected account is in that server, so its channels cannot be read.";
+                }
                 return;
             }
 
-            _channelsBusy = true;
             try
             {
                 var reply = await App.Client.Send("chat.channels", Json.New(new object[]
                 {
                     "id", account.Id,
-                    "guild_id", _guildId,
+                    "guild_id", guildId,
                     "kinds", Ui.ToArrayList(new List<string> { "voice", "stage" })
                 }));
+
+                if (version != _channelsRequestVersion || guildId != _guildId)
+                {
+                    return;
+                }
 
                 var fresh = new List<ChannelRow>();
                 var items = Json.Arr(Json.Obj(reply), "channels");
@@ -441,9 +575,9 @@ namespace Alvoxa
                         }
 
                         var kind = Json.Get(map, "type", "voice");
-                        var row = new ChannelRow(id, _guildId);
+                        var row = new ChannelRow(id, guildId);
                         row.Name = Json.Get(map, "name");
-                        row.Guild = _guildId;
+                        row.Guild = guildId;
                         row.Kind = kind;
                         row.IsVoice = true;
                         row.Selected = id == _channelId;
@@ -479,6 +613,7 @@ namespace Alvoxa
                     row.SetPeople(other.People);
                 });
 
+                ApplyPendingChannelId();
                 PaintChannels();
                 InsideHint.Text = _channels.Count == 0
                     ? "This server has no voice channels this account can see."
@@ -486,15 +621,17 @@ namespace Alvoxa
             }
             catch (EngineException ex)
             {
-                InsideHint.Text = ex.Message;
+                if (version == _channelsRequestVersion && guildId == _guildId)
+                {
+                    InsideHint.Text = ex.Message;
+                }
             }
             catch (Exception ex)
             {
-                InsideHint.Text = "Could not read the channels: " + ex.Message;
-            }
-            finally
-            {
-                _channelsBusy = false;
+                if (version == _channelsRequestVersion && guildId == _guildId)
+                {
+                    InsideHint.Text = "Could not read the channels: " + ex.Message;
+                }
             }
         }
 
@@ -502,10 +639,121 @@ namespace Alvoxa
         {
             foreach (var row in _channels)
             {
-                row.Visible = Matches(row.Name, _channelTerm)
+                row.Visible = Matches(row.Name, _channelTerm) ||
+                              row.Id.IndexOf(_channelTerm, StringComparison.OrdinalIgnoreCase) >= 0
                     ? Visibility.Visible
                     : Visibility.Collapsed;
             }
+        }
+
+        private void QueueChannelIdSearch()
+        {
+            _channelSearchVersion++;
+            _pendingChannelId = "";
+            if (_channelSearchTimer == null)
+            {
+                return;
+            }
+
+            var query = _channelTerm;
+            if (query.Length < 15 || query.Any(character => !char.IsDigit(character)))
+            {
+                _channelSearchTimer.Stop();
+                return;
+            }
+
+            _channelSearchTimer.Stop();
+            _channelSearchTimer.Start();
+        }
+
+        private async void SearchChannelId()
+        {
+            var query = _channelTerm;
+            if (query.Length < 15 || query.Any(character => !char.IsDigit(character)))
+            {
+                return;
+            }
+
+            var version = _channelSearchVersion;
+            try
+            {
+                var reply = await App.Client.Send("channels.search", Json.New(new object[]
+                {
+                    "query", query,
+                    "limit", 1
+                }));
+                if (version != _channelSearchVersion || _channelTerm != query)
+                {
+                    return;
+                }
+
+                var items = Json.Arr(Json.Obj(reply), "channels");
+                var map = items == null || items.Count == 0
+                    ? null
+                    : Json.Obj(items[0]);
+                var guildId = map == null ? "" : Json.Get(map, "guild_id");
+                var channelId = map == null ? "" :
+                    Json.Get(map, "channel_id", Json.Get(map, "id"));
+                if (guildId.Length == 0 || channelId.Length == 0)
+                {
+                    InsideHint.Text = "No voice channel was found with that ID.";
+                    return;
+                }
+
+                _pendingChannelId = channelId;
+                var guildName = Json.Get(map, "guild_name");
+                if (guildId != _guildId)
+                {
+                    PickServer(guildId, guildName, false);
+                }
+                else if (_channels.Count > 0)
+                {
+                    ApplyPendingChannelId();
+                }
+                else
+                {
+                    LoadChannels();
+                }
+            }
+            catch (EngineException ex)
+            {
+                if (version == _channelSearchVersion)
+                {
+                    InsideHint.Text = ex.Message;
+                }
+            }
+            catch (Exception ex)
+            {
+                if (version == _channelSearchVersion)
+                {
+                    InsideHint.Text = "Could not search for that channel: " + ex.Message;
+                }
+            }
+        }
+
+        private void ApplyPendingChannelId()
+        {
+            if (_pendingChannelId.Length == 0)
+            {
+                return;
+            }
+
+            var row = _channels.FirstOrDefault(one => one.Id == _pendingChannelId);
+            if (row == null)
+            {
+                return;
+            }
+
+            _channelId = row.Id;
+            _channelName = row.Name;
+            _pendingChannelId = "";
+            foreach (var channel in _channels)
+            {
+                channel.Selected = channel.Id == _channelId;
+            }
+            PaintAccounts();
+            UpdateSubtitle();
+            LoadMembers();
         }
 
         /// <summary>The people inside a channel, as the small avatar rows that
@@ -585,6 +833,7 @@ namespace Alvoxa
             {
                 other.Selected = other.Id == _channelId;
             }
+            PaintAccounts();
             UpdateSubtitle();
             LoadMembers();
         }
@@ -610,6 +859,7 @@ namespace Alvoxa
             {
                 other.Selected = other.Id == _channelId;
             }
+            PaintAccounts();
             UpdateSubtitle();
             LoadMembers();
 
@@ -643,25 +893,37 @@ namespace Alvoxa
 
         private async void LoadMembers()
         {
-            if (_channelId.Length == 0 || _membersBusy)
+            var version = ++_membersRequestVersion;
+            var guildId = _guildId;
+            var channelId = _channelId;
+            var channelName = _channelName;
+            if (channelId.Length == 0)
             {
+                _members.Clear();
+                MemberList.Visibility = Visibility.Collapsed;
                 return;
             }
 
-            _membersBusy = true;
-            InsideTitle.Text = "Inside #" + (_channelName.Length > 0 ? _channelName : _channelId);
+            InsideTitle.Text = "Inside #" + (channelName.Length > 0 ? channelName : channelId);
             InsideHint.Text = "Reading who is inside…";
             MemberList.Visibility = Visibility.Collapsed;
 
             try
             {
-                var account = AccountForGuild(_guildId);
+                var account = AccountForGuild(guildId);
                 var reply = await App.Client.Send("voice.members", Json.New(new object[]
                 {
                     "id", account == null ? "" : account.Id,
-                    "guild_id", _guildId,
-                    "channel_id", _channelId
+                    "guild_id", guildId,
+                    "channel_id", channelId
                 }));
+
+                if (version != _membersRequestVersion ||
+                    guildId != _guildId ||
+                    channelId != _channelId)
+                {
+                    return;
+                }
 
                 _members.Clear();
                 var items = Json.Arr(Json.Obj(reply), "members");
@@ -688,15 +950,21 @@ namespace Alvoxa
             }
             catch (EngineException ex)
             {
-                InsideHint.Text = ex.Message;
+                if (version == _membersRequestVersion &&
+                    guildId == _guildId &&
+                    channelId == _channelId)
+                {
+                    InsideHint.Text = ex.Message;
+                }
             }
             catch (Exception ex)
             {
-                InsideHint.Text = "Could not read who is inside: " + ex.Message;
-            }
-            finally
-            {
-                _membersBusy = false;
+                if (version == _membersRequestVersion &&
+                    guildId == _guildId &&
+                    channelId == _channelId)
+                {
+                    InsideHint.Text = "Could not read who is inside: " + ex.Message;
+                }
             }
         }
 
@@ -713,7 +981,8 @@ namespace Alvoxa
             foreach (var account in _state.Accounts)
             {
                 var row = new VoiceAccountRow(account);
-                row.FitInServer(_guildId.Length == 0 ? (bool?)null : InServer(account, _guildId));
+                row.FitInServer(_guildId.Length == 0 ? (bool?)null : InServer(account, _guildId),
+                                account, _guildId, _channelId);
                 fresh.Add(row);
             }
 
@@ -721,11 +990,41 @@ namespace Alvoxa
             {
                 row.Detail = other.Detail;
                 row.RefreshDot(other.Dot);
-                row.FitInServer(_guildId.Length == 0 ? (bool?)null : InServerById(row.Id, _guildId));
+                var account = _state.FindAccount(row.Id);
+                row.FitInServer(_guildId.Length == 0 ? (bool?)null : InServerById(row.Id, _guildId),
+                                account, _guildId, _channelId);
             });
 
+            ApplyFocusedAccount();
             PaintAccountFilter();
             PaintFitBox();
+        }
+
+        private void ApplyFocusedAccount()
+        {
+            if (_pendingFocusAccountId.Length == 0)
+            {
+                return;
+            }
+
+            var found = false;
+            foreach (var row in _accounts)
+            {
+                if (row.Id == _pendingFocusAccountId)
+                {
+                    found = true;
+                }
+            }
+            if (!found)
+            {
+                return;
+            }
+
+            foreach (var row in _accounts)
+            {
+                row.Checked = row.Id == _pendingFocusAccountId;
+            }
+            _pendingFocusAccountId = "";
         }
 
         private bool InServerById(string accountId, string guildId)
@@ -854,10 +1153,52 @@ namespace Alvoxa
             // The tick is bound two-way, so the state is already there by now;
             // only the summary box needs a nudge.
             PaintFitBox();
+            PaintBulk();
             var count = TickedIds().Length;
             Ui.Tell(count == 0
                 ? "No account ticked - nothing would be sent."
                 : count + " account" + (count == 1 ? "" : "s") + " ticked.");
+        }
+
+        /// <summary>
+        /// Clicking anywhere on an account card toggles its tick.  The check
+        /// box is small, especially on a long list, so the name and the blank
+        /// space around it work too.  The box keeps its own Click handler.
+        /// </summary>
+        private void OnAccountRowClicked(object sender, MouseButtonEventArgs e)
+        {
+            var element = sender as FrameworkElement;
+            var row = element == null ? null : element.DataContext as VoiceAccountRow;
+            if (row == null)
+            {
+                return;
+            }
+            if (FindRowAncestor<System.Windows.Controls.Primitives.ButtonBase>(
+                    e.OriginalSource as DependencyObject) != null)
+            {
+                return;
+            }
+            row.Checked = !row.Checked;
+            OnAccountTicked(sender, e);
+            e.Handled = true;
+        }
+
+        private static T FindRowAncestor<T>(DependencyObject node) where T : DependencyObject
+        {
+            while (node != null)
+            {
+                var match = node as T;
+                if (match != null)
+                {
+                    return match;
+                }
+                node = node is Visual || node is System.Windows.Media.Media3D.Visual3D
+                    ? VisualTreeHelper.GetParent(node)
+                    : (node is ContentElement
+                        ? ContentOperations.GetParent((ContentElement)node)
+                        : null);
+            }
+            return null;
         }
 
         private void OnAllAccounts(object sender, RoutedEventArgs e)
@@ -867,6 +1208,7 @@ namespace Alvoxa
                 row.Checked = true;
             }
             PaintFitBox();
+            PaintBulk();
         }
 
         private void OnNoAccounts(object sender, RoutedEventArgs e)
@@ -876,6 +1218,31 @@ namespace Alvoxa
                 row.Checked = false;
             }
             PaintFitBox();
+            PaintBulk();
+        }
+
+        /// <summary>Tick everyone who is not already sitting in a voice
+        /// channel, so a join sends exactly the accounts that can move.</summary>
+        private void OnSelectNotInVoice(object sender, RoutedEventArgs e)
+        {
+            var picked = 0;
+            var skipped = 0;
+            foreach (var row in _accounts)
+            {
+                var account = _state.FindAccount(row.Id);
+                if (account != null && account.InVoice)
+                {
+                    row.Checked = false;
+                    skipped++;
+                    continue;
+                }
+                row.Checked = true;
+                picked++;
+            }
+            PaintFitBox();
+            PaintBulk();
+            Ui.Tell(picked + " account" + (picked == 1 ? "" : "s") + " ticked" +
+                    (skipped > 0 ? " · " + skipped + " already in voice, left alone." : "."));
         }
 
         // -- joining and leaving -----------------------------------------
@@ -888,10 +1255,60 @@ namespace Alvoxa
                 return;
             }
 
-            var ids = TickedIds();
-            if (ids.Length == 0)
+            var requested = TickedIds();
+            if (requested.Length == 0)
             {
                 Ui.Tell("Tick at least one account to send.", true);
+                return;
+            }
+
+            var ids = new List<string>();
+            var offline = 0;
+            var notInServer = 0;
+            var alreadyThere = 0;
+            var inAnotherVoice = 0;
+            foreach (var id in requested)
+            {
+                var account = _state.FindAccount(id);
+                if (account == null || !account.LoggedIn)
+                {
+                    offline++;
+                }
+                else if (!InServer(account, _guildId))
+                {
+                    notInServer++;
+                }
+                else if (account.InVoice &&
+                         account.VoiceGuildId == _guildId &&
+                         account.VoiceChannelId == _channelId)
+                {
+                    alreadyThere++;
+                }
+                else if (account.InVoice && MoveAlreadyInVoiceBox.IsChecked != true)
+                {
+                    inAnotherVoice++;
+                }
+                else
+                {
+                    ids.Add(id);
+                }
+            }
+            if (ids.Count == 0)
+            {
+                var summary = "Nothing to join.";
+                if (alreadyThere > 0)
+                {
+                    summary += " " + alreadyThere + " already in the selected channel.";
+                }
+                if (inAnotherVoice > 0)
+                {
+                    summary += " " + inAnotherVoice + " left in their current voice channel; enable move to send them here.";
+                }
+                if (offline > 0 || notInServer > 0)
+                {
+                    summary += " " + offline + " offline; " + notInServer + " not in this server.";
+                }
+                Ui.Tell(summary, offline > 0 || notInServer > 0);
                 return;
             }
 
@@ -907,8 +1324,101 @@ namespace Alvoxa
             var reply = await Ui.Run("voice.join", args, "could not send them");
             if (reply != null)
             {
-                Ui.Tell(Json.Get(reply, "message", "Sending…"));
+                var summary = Json.Get(reply, "message", "Sending " + ids.Count + " account(s)…");
+                if (alreadyThere > 0)
+                {
+                    summary += " " + alreadyThere + " already in the selected channel.";
+                }
+                if (inAnotherVoice > 0)
+                {
+                    summary += " " + inAnotherVoice + " left in their current voice channel; enable move to send them here.";
+                }
+                if (offline > 0 || notInServer > 0)
+                {
+                    summary += " " + offline + " offline; " + notInServer + " not in this server.";
+                }
+                Ui.Tell(summary);
                 LoadMembers();
+            }
+        }
+
+        private async void OnLeaveSelected(object sender, RoutedEventArgs e)
+        {
+            var selected = TickedIds();
+            if (selected.Length == 0)
+            {
+                Ui.Tell("Tick the account(s) you want to leave voice.", true);
+                return;
+            }
+
+            var ids = new List<string>();
+            foreach (var id in selected)
+            {
+                var account = _state.FindAccount(id);
+                if (account != null && account.InVoice)
+                {
+                    ids.Add(id);
+                }
+            }
+            if (ids.Count == 0)
+            {
+                Ui.Tell("None of the ticked accounts are in voice.", true);
+                return;
+            }
+
+            var reply = await Ui.Run("voice.leave", Json.New(new object[]
+            {
+                "ids", Ui.ToArrayList(ids)
+            }), "could not leave voice");
+            if (reply != null)
+            {
+                Ui.Tell("Leaving voice for " + ids.Count + " selected account(s)…");
+            }
+        }
+
+        /// <summary>
+        /// Ghost mode for the ticked accounts.  Presence only: Discord has no
+        /// invisible voice join, because the join itself is the announcement
+        /// that lists the account in the channel.  The page says so instead of
+        /// promising something the protocol cannot do.
+        /// </summary>
+        private async void OnGhostToggle(object sender, RoutedEventArgs e)
+        {
+            var selected = TickedIds();
+            if (selected.Length == 0)
+            {
+                Ui.Tell("Tick one or more accounts to hide their presence.", true);
+                return;
+            }
+
+            var connected = selected.Where(id =>
+            {
+                var account = _state.FindAccount(id);
+                return account != null && account.LoggedIn;
+            }).ToArray();
+            if (connected.Length == 0)
+            {
+                Ui.Tell("Connect the selected accounts first.", true);
+                return;
+            }
+
+            var allGhost = connected.All(id =>
+            {
+                var account = _state.FindAccount(id);
+                return account != null && account.Ghost;
+            });
+            var reply = await Ui.Run("voice.ghost", Json.New(new object[]
+            {
+                "ids", Ui.ToArrayList(connected),
+                "on", !allGhost
+            }), allGhost ? "could not show the accounts as online"
+                         : "could not hide the accounts' presence");
+            if (reply != null)
+            {
+                Ui.Tell(allGhost
+                    ? "Presence visible again for " + connected.Length + " account(s)."
+                    : "Presence hidden for " + connected.Length +
+                      ". Discord still lists these accounts in the voice channel; an invisible voice join is not possible.");
             }
         }
 
@@ -1145,6 +1655,25 @@ namespace Alvoxa
                 }
             }
 
+            var ticked = 0;
+            foreach (var row in _accounts)
+            {
+                if (row.Checked)
+                {
+                    ticked++;
+                }
+            }
+            if (VoiceSummary != null)
+            {
+                VoiceSummary.Text = ticked + " ticked  ·  " + inVoice + " in voice";
+            }
+            if (JoinSelectedButton != null)
+            {
+                JoinSelectedButton.Content = ticked == 0
+                    ? "Join / move selected"
+                    : "Join / move " + ticked + " selected";
+            }
+
             MuteAllButton.IsEnabled = inVoice > 0;
             DeafenAllButton.IsEnabled = inVoice > 0;
             MuteAllButton.Content = inVoice > 0 && muted == inVoice ? "Unmute all" : "Mute all";
@@ -1155,6 +1684,41 @@ namespace Alvoxa
                 : inVoice + " in voice" +
                   (playing > 0 ? " · " + playing + " playing" : "") +
                   " · send all, move playing, all leave, mute or deafen everyone.";
+
+            PaintShareButtons();
+        }
+
+        private void PaintShareButtons()
+        {
+            var selected = TickedIds();
+            var ghostAccounts = 0;
+            foreach (var id in selected)
+            {
+                var account = _state.FindAccount(id);
+                if (account != null && account.Ghost)
+                {
+                    ghostAccounts++;
+                }
+            }
+
+            if (GhostButton != null)
+            {
+                var allGhost = selected.Length > 0 &&
+                               ghostAccounts == selected.Length;
+                GhostButton.IsEnabled = selected.Length > 0;
+                GhostButton.Content = allGhost ? "Show as online" : "Hide presence";
+                GhostButton.ToolTip = allGhost
+                    ? "Set the ticked accounts back to online presence"
+                    : "Set the ticked accounts to invisible presence. Discord still lists them in the voice channel.";
+            }
+
+            if (ShareHint != null)
+            {
+                ShareHint.Text = selected.Length == 0
+                    ? "Tick accounts to join, leave, or hide presence."
+                    : selected.Length + " ticked · " + ghostAccounts + " with hidden presence. " +
+                      "Discord still lists an account in the voice channel it joins.";
+            }
         }
 
         private void OnFlagsChanged(object sender, RoutedEventArgs e)
@@ -1184,6 +1748,38 @@ namespace Alvoxa
             }
         }
 
+        /// <summary>Take a YouTube / Spotify / Apple / direct link from the
+        /// clipboard. The engine resolves it when Play is pressed.</summary>
+        private void OnPasteLink(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                if (!Clipboard.ContainsText())
+                {
+                    Ui.Tell("The clipboard has no link on it.", true);
+                    return;
+                }
+                var text = Clipboard.GetText().Trim();
+                if (text.Length == 0)
+                {
+                    return;
+                }
+                _chosen = text;
+                TrackName.Text = text.Length <= 60 ? text : text.Substring(0, 57) + "…";
+                TrackName.ToolTip = text;
+                Ui.Tell("Link pasted. Press Sync selected (or Sync all in voice) to play it.");
+            }
+            catch (Exception ex)
+            {
+                Ui.Tell("Could not read the clipboard: " + ex.Message, true);
+            }
+        }
+
+        private void OnOpenListen(object sender, RoutedEventArgs e)
+        {
+            Ui.ShowPage("Listen");
+        }
+
         private string _chosen = "";
 
         private async void OnPlay(object sender, RoutedEventArgs e)
@@ -1204,17 +1800,76 @@ namespace Alvoxa
             await StartPlayback(null);
         }
 
+        /// <summary>Play the track that is already loaded on every account in
+        /// voice, at the same second.  One account per channel plays it, so
+        /// two accounts sharing a room do not produce an echo.</summary>
+        private async void OnPlayEveryoneNow(object sender, RoutedEventArgs e)
+        {
+            var path = _state.Playback.Path;
+            if (path.Length == 0)
+            {
+                path = _chosen;
+            }
+            if (path.Length == 0)
+            {
+                Ui.Tell("Load a track first, then everyone can play it together.", true);
+                return;
+            }
+            await StartPlayback(null, true, path);
+        }
+
+        /// <summary>Move the current track onto the one ticked account and
+        /// silence everybody else, so it is heard once.</summary>
+        private async void OnMoveMusic(object sender, RoutedEventArgs e)
+        {
+            var ids = TickedIds();
+            if (ids.Length != 1)
+            {
+                Ui.Tell("Tick exactly one account to move the music to.", true);
+                return;
+            }
+            if (_state.Playback.Path.Length == 0)
+            {
+                Ui.Tell("Nothing is loaded to move. Choose a file and play it first.", true);
+                return;
+            }
+
+            var account = _state.FindAccount(ids[0]);
+            var guildId = "";
+            var channelId = "";
+            if (account != null && !account.InVoice && _guildId.Length > 0 && _channelId.Length > 0)
+            {
+                guildId = _guildId;
+                channelId = _channelId;
+            }
+
+            var reply = await Ui.Run("playback.move", Json.New(new object[]
+            {
+                "id", ids[0],
+                "guild_id", guildId,
+                "channel_id", channelId
+            }), "could not move the music");
+            if (reply != null)
+            {
+                Ui.Tell(Json.Get(reply, "message", "Moving the music to that account."));
+            }
+        }
+
         private void OnGoRouting(object sender, RoutedEventArgs e)
         {
             Ui.ShowPage("Routing");
             Ui.Tell("Tick the accounts, point each at a channel, then Send.");
         }
 
-        private async Task StartPlayback(string[] ids)
+        private async Task StartPlayback(string[] ids, bool onePerChannel = false,
+                                         string pathOverride = null)
         {
-            if (_chosen.Length == 0)
+            var path = !string.IsNullOrEmpty(pathOverride)
+                ? pathOverride
+                : _chosen.Length > 0 ? _chosen : _state.Playback.Path;
+            if (path.Length == 0)
             {
-                Ui.Tell("Choose a file to play first.", true);
+                Ui.Tell("Choose a file first, or load a track before syncing accounts.", true);
                 return;
             }
 
@@ -1223,11 +1878,12 @@ namespace Alvoxa
             // empty list.
             var args = Json.New(new object[]
             {
-                "path", _chosen,
+                "path", path,
                 "volume", VolumeSlider.Value / 100.0,
                 "boost", BoostSlider.Value / 100.0,
                 "loop", LoopBox.IsChecked == true,
-                "restart", true,
+                "restart", false,
+                "one_per_channel", onePerChannel,
                 "ids", Ui.ToArrayList(ids ?? new string[0])
             });
 
@@ -1265,12 +1921,21 @@ namespace Alvoxa
         private async void OnLoopChanged(object sender, RoutedEventArgs e)
         {
             var on = LoopBox.IsChecked == true;
+            var path = _state == null ? "" : _state.Playback.Path;
+            if (path.Length == 0)
+            {
+                path = _chosen;
+            }
+            if (path.Length == 0)
+            {
+                return;
+            }
             // Loop is a property of the current stream, so it only takes
             // effect on the next play. Tell the engine now anyway so the
             // state line stays honest.
             await Ui.Run("playback.play", Json.New(new object[]
             {
-                "path", _chosen,
+                "path", path,
                 "volume", VolumeSlider.Value / 100.0,
                 "boost", BoostSlider.Value / 100.0,
                 "loop", on,
@@ -1308,28 +1973,44 @@ namespace Alvoxa
 
         private void QueueSlider(string which)
         {
-            _pendingSlider = which;
+            _pendingSliders.Add(which);
             _settle.Stop();
             _settle.Start();
+        }
+
+        private void OnSeekMoved(object sender, RoutedPropertyChangedEventArgs<double> e)
+        {
+            if (_ready && !_syncing)
+            {
+                QueueSlider("seek");
+            }
         }
 
         private async void OnSettle(object sender, EventArgs e)
         {
             _settle.Stop();
-            var which = _pendingSlider;
-            _pendingSlider = "";
-
-            if (which == "volume")
+            var pending = new List<string>(_pendingSliders);
+            _pendingSliders.Clear();
+            foreach (var which in pending)
             {
-                await Ui.Run("playback.volume",
-                    Json.New(new object[] { "value", VolumeSlider.Value / 100.0 }),
-                    "could not change the volume");
-            }
-            else if (which == "boost")
-            {
-                await Ui.Run("playback.boost",
-                    Json.New(new object[] { "value", BoostSlider.Value / 100.0 }),
-                    "could not change the boost");
+                if (which == "volume")
+                {
+                    await Ui.Run("playback.volume",
+                        Json.New(new object[] { "value", VolumeSlider.Value / 100.0 }),
+                        "could not change the volume");
+                }
+                else if (which == "boost")
+                {
+                    await Ui.Run("playback.boost",
+                        Json.New(new object[] { "value", BoostSlider.Value / 100.0 }),
+                        "could not change the boost");
+                }
+                else if (which == "seek")
+                {
+                    await Ui.Run("playback.seek",
+                        Json.New(new object[] { "position", TrackSlider.Value }),
+                        "could not seek");
+                }
             }
         }
 
@@ -1343,6 +2024,41 @@ namespace Alvoxa
             return span.TotalHours >= 1.0
                 ? string.Format("{0}:{1:00}:{2:00}", (int)span.TotalHours, span.Minutes, span.Seconds)
                 : string.Format("{0}:{1:00}", span.Minutes, span.Seconds);
+        }
+
+        // -- quick bar ----------------------------------------------------
+
+        // The floating Quick Bar in the shell drives the very same handlers
+        // as the buttons on this page, so each action exists exactly once.
+
+        public void QuickJoin()
+        {
+            OnJoin(this, new RoutedEventArgs());
+        }
+
+        public void QuickLeaveAll()
+        {
+            OnLeaveAll(this, new RoutedEventArgs());
+        }
+
+        public void QuickMuteAll()
+        {
+            OnMuteAll(this, new RoutedEventArgs());
+        }
+
+        public void QuickDeafenAll()
+        {
+            OnDeafenAll(this, new RoutedEventArgs());
+        }
+
+        public void QuickPlayEveryone()
+        {
+            OnPlayEveryoneNow(this, new RoutedEventArgs());
+        }
+
+        public void QuickStop()
+        {
+            OnStop(this, new RoutedEventArgs());
         }
     }
 }

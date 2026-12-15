@@ -2,9 +2,12 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Threading.Tasks;
+using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Threading;
 
 namespace Alvoxa
 {
@@ -42,8 +45,13 @@ namespace Alvoxa
         private string _channelId = "";
         private string _channelKind = "text";
         private string _editing = "";
+        private string _replyingTo = "";
 
         private bool _channelsBusy;
+        private int _channelsLoadVersion;
+        private int _accountSwitchVersion;
+        private int _voiceLoadVersion;
+        private bool _switchingAccount;
         private string _channelTerm = "";
 
         /// <summary>Whether the private channels are being shown.</summary>
@@ -70,14 +78,20 @@ namespace Alvoxa
         {
             InitializeComponent();
 
+            // Private channels are shown by default, with a padlock, because
+            // that is the whole point of the eye button; the choice is kept.
+            _showHidden = UiSettings.GetFlag("mini_show_hidden", true);
+
             ServerRail.ItemsSource = _servers;
             Channels.ItemsSource = _channels;
             Messages.ItemsSource = _messages;
             VoiceMembersList.ItemsSource = _voiceMembers;
+            Picker.SelectionChanged += OnAccountPicked;
 
             ChannelFilter.TextChanged += delegate { _channelTerm = ChannelFilter.Text.Trim(); PaintChannels(); };
             ComposerBox.Send += OnComposerSend;
             ComposerBox.Attach += OnAttach;
+            ComposerBox.Typing += OnComposerTyping;
         }
 
         /// <summary>The glyph that says what kind of channel this is.</summary>
@@ -130,7 +144,12 @@ namespace Alvoxa
             // The page follows the engine: if something else opened a channel,
             // or the account dropped, show what is actually true.
             var chat = state.Chat;
-            if (chat != null && chat.ChannelId.Length > 0)
+            if (chat != null && chat.ChannelId.Length > 0 &&
+                (!_switchingAccount &&
+                 (_accountId.Length == 0 ||
+                 (chat.AccountId == _accountId &&
+                  chat.GuildId == _guildId &&
+                  chat.ChannelId == _channelId))))
             {
                 _accountId = chat.AccountId;
                 _guildId = chat.GuildId;
@@ -150,7 +169,12 @@ namespace Alvoxa
             PaintAccount();
             PaintServers();
             PaintChannels();
-            PaintMessages(chat);
+            PaintMessages(chat != null &&
+                          chat.AccountId == _accountId &&
+                          chat.GuildId == _guildId &&
+                          chat.ChannelId == _channelId
+                ? chat
+                : null);
             PaintVoice();
             PaintNotice();
         }
@@ -165,7 +189,7 @@ namespace Alvoxa
             var account = Account();
             var error = account == null ? "" : account.Error;
 
-            // "joining voiceÃ¢â‚¬Â¦" is progress, not a problem: it belongs in the
+            // "joining voice…" is progress, not a problem: it belongs in the
             // account row, not in a warning box.
             if (error.Length == 0 || error.StartsWith("joining voice"))
             {
@@ -173,7 +197,7 @@ namespace Alvoxa
                 AccountNoticeText.Text = "";
                 return;
             }
-            AccountNoticeText.Text = account.Name + "  Ã‚Â·  " + error;
+            AccountNoticeText.Text = Shown(account) + "  ·  " + error;
             AccountNotice.Visibility = Visibility.Visible;
         }
 
@@ -220,24 +244,40 @@ namespace Alvoxa
         private async void OnAccountPicked()
         {
             var picked = Picker.SelectedId;
-            if (picked.Length == 0 || picked == _accountId)
+            if (picked == _accountId)
             {
                 PickerPopup.IsOpen = false;
                 return;
             }
 
+            var version = ++_accountSwitchVersion;
+            _switchingAccount = true;
+            ++_channelsLoadVersion;
+            ++_voiceLoadVersion;
+            _channelsBusy = false;
             _accountId = picked;
             _guildId = "";
             _guildName = "";
             _channelId = "";
             _channels.Clear();
+            _messages.Clear();
             _channelTerm = "";
             ChannelFilter.Text = "";
             _servers.Clear();
+            HideVoicePanel();
+            ClearEdit();
+            PaintAccount();
+            PaintChannels();
+            PaintMessages(null);
 
             // Moving account means a different set of servers entirely, and the
             // channel the engine had open belongs to the old one.
             await Ui.Run("chat.unwatch", Json.New(), "could not close the channel");
+            if (version != _accountSwitchVersion || _accountId != picked)
+            {
+                return;
+            }
+            _switchingAccount = false;
             PickerPopup.IsOpen = false;
             PaintAccount();
             PaintServers();
@@ -262,14 +302,14 @@ namespace Alvoxa
                 return;
             }
 
-            AccountLabel.Text = account.Name;
+            AccountLabel.Text = Shown(account);
             Subtitle.Text = account.LoggedIn
-                ? "Reading and writing as " + account.Name + "."
-                : "Reading as " + account.Name + " - it is not connected, so nothing will load.";
+                ? "Reading and writing as " + Shown(account) + "."
+                : "Reading as " + Shown(account) + " - it is not connected, so nothing will load.";
 
             // The strip at the bottom of the channel list, so the account this
             // page is acting as is never a guess.
-            var label = account.Name.Length > 0 ? account.Name : account.Id;
+            var label = Shown(account);
             SelfName.Text = label;
             SelfInitial.Text = Initials.Of(label);
             SelfAvatarHost.Background = RowSync.Avatar(label);
@@ -305,7 +345,7 @@ namespace Alvoxa
             ServerName.Text = _guildName.Length > 0 ? _guildName : "No server picked";
         }
 
-        private void OnServer(object sender, MouseButtonEventArgs e)
+        private async void OnServer(object sender, MouseButtonEventArgs e)
         {
             var row = RowOf<GuildTileRow>(sender);
             if (row == null)
@@ -313,8 +353,16 @@ namespace Alvoxa
                 return;
             }
 
+            var version = ++_channelsLoadVersion;
+            ++_voiceLoadVersion;
+            _channelsBusy = false;
             _guildId = row.Id;
             _guildName = row.Name;
+            LoadCollapsedSet(row.Id);
+            foreach (var server in _servers)
+            {
+                server.Selected = server.Id == _guildId;
+            }
             var account = Account();
             ComposerBox.SetEmojiSource(account == null ? "" : account.Id, _guildId);
             ServerName.Text = _guildName;
@@ -324,31 +372,48 @@ namespace Alvoxa
             _channelTerm = "";
             ChannelFilter.Text = "";
             _channels.Clear();
+            _messages.Clear();
+            ClearEdit();
             HideVoicePanel();
             PaintAccount();
             PaintChannels();
-            LoadChannels();
+            PaintMessages(null);
+
+            await Ui.Run("chat.unwatch", Json.New(), "could not close the channel");
+            if (version == _channelsLoadVersion && _guildId == row.Id)
+            {
+                LoadChannels();
+            }
         }
 
         private async void LoadChannels()
         {
-            if (_accountId.Length == 0 || _guildId.Length == 0 || _channelsBusy)
+            if (_accountId.Length == 0 || _guildId.Length == 0)
             {
                 return;
             }
 
+            var version = ++_channelsLoadVersion;
+            var accountId = _accountId;
+            var guildId = _guildId;
             _channelsBusy = true;
-            ChannelHint.Text = "Reading the channelsÃ¢â‚¬Â¦";
+            ChannelHint.Text = "Reading the channels…";
             ChannelHint.Visibility = Visibility.Visible;
 
             try
             {
                 var reply = await App.Client.Send("chat.channels",
-                    Json.New(new object[] { "id", _accountId, "guild_id", _guildId }));
+                    Json.New(new object[] { "id", accountId, "guild_id", guildId }));
+                if (version != _channelsLoadVersion ||
+                    accountId != _accountId || guildId != _guildId)
+                {
+                    return;
+                }
 
                 var items = Json.Arr(Json.Obj(reply), "channels");
                 var fresh = new List<ChannelRow>();
                 var category = "\u0000";
+                var categoryName = "";
                 if (items != null)
                 {
                     foreach (var raw in items)
@@ -366,20 +431,30 @@ namespace Alvoxa
 
                         // A heading every time the category changes, so the
                         // server is laid out the way Discord lays it out.
-                        var group = Json.Get(map, "category");
+                        // The id is the key: two categories can share a name.
+                        var group = Json.Get(map, "category_id");
+                        var groupName = Json.Get(map, "category");
                         if (group != category)
                         {
                             category = group;
-                            if (group.Length > 0)
+                            categoryName = groupName;
+                            if (groupName.Length > 0)
                             {
-                                fresh.Add(ChannelRow.Heading(group, _guildId));
+                                var heading = ChannelRow.Heading(groupName, _guildId, group);
+                                // A category the user folded last time stays
+                                // folded, which is what Discord remembers too.
+                                heading.Collapsed = group.Length > 0 &&
+                                                    _collapsed.Contains(group);
+                                fresh.Add(heading);
                             }
                         }
 
                         var kind = Json.Get(map, "type", "text");
                         var row = new ChannelRow(id, _guildId);
                         row.Name = Json.Get(map, "name");
-                        row.Guild = group;
+                        row.Guild = categoryName;
+                        row.CategoryId = group;
+                        row.Collapsed = group.Length > 0 && _collapsed.Contains(group);
                         row.Sub = Subtopic(map);
                         row.Kind = kind;
                         row.Icon = IconFor(kind);
@@ -417,26 +492,42 @@ namespace Alvoxa
             }
             catch (EngineException ex)
             {
-                ChannelHint.Text = ex.Message;
-                ChannelHint.Visibility = Visibility.Visible;
+                if (version == _channelsLoadVersion &&
+                    accountId == _accountId && guildId == _guildId)
+                {
+                    ChannelHint.Text = ex.Message;
+                    ChannelHint.Visibility = Visibility.Visible;
+                }
             }
-            catch (Exception)
+            catch (Exception ex)
             {
-                ChannelHint.Text = "Could not read the channels.";
-                ChannelHint.Visibility = Visibility.Visible;
+                if (version == _channelsLoadVersion &&
+                    accountId == _accountId && guildId == _guildId)
+                {
+                    ChannelHint.Text = "Could not read the channels: " + ex.Message;
+                    ChannelHint.Visibility = Visibility.Visible;
+                }
             }
             finally
             {
-                _channelsBusy = false;
+                if (version == _channelsLoadVersion)
+                {
+                    _channelsBusy = false;
+                }
             }
 
+            if (version != _channelsLoadVersion ||
+                accountId != _accountId || guildId != _guildId)
+            {
+                return;
+            }
             var account = Account();
             ComposerBox.SetEmojiSource(account == null ? "" : account.Id, _guildId);
             ComposerBox.CloseEmoji();
             SendNote.Visibility = Visibility.Collapsed;
         }
 
-        /// <summary>"ana, sam Ã‚Â· 2 more" - who is already in a voice channel.</summary>
+        /// <summary>"ana, sam · 2 more" - who is already in a voice channel.</summary>
         private static string VoicePreview(List<object> preview)
         {
             if (preview == null || preview.Count == 0)
@@ -468,6 +559,226 @@ namespace Alvoxa
             return names[0] + ", " + names[1] + " +" + (names.Count - 2);
         }
 
+        // -- mention picker ----------------------------------------------
+
+        private DispatcherTimer _mentionTimer;
+        private bool _mentionInline;
+        private int _mentionToken;
+        private string _mentionQuery = "";
+
+        private async void OnMention(object sender, RoutedEventArgs e)
+        {
+            if (_accountId.Length == 0 || _guildId.Length == 0)
+            {
+                Ui.Tell("Open a channel in a server first.", true);
+                return;
+            }
+            _mentionInline = false;
+            MentionPopup.PlacementTarget = MentionButton;
+            MentionPopup.Placement = System.Windows.Controls.Primitives.PlacementMode.Top;
+            MentionSearch.Text = "";
+            MentionPopup.IsOpen = true;
+            MentionSearch.Focus();
+            await LoadMentions("");
+        }
+
+        /// <summary>As soon as someone types "@", show the people list right
+        /// above the composer, the way Discord does.  Picking a name puts
+        /// &lt;@id&gt; in place of the half-typed "@name".</summary>
+        private void OnComposerTyping(string beforeCaret)
+        {
+            if (!_canSend || _accountId.Length == 0 || _guildId.Length == 0)
+            {
+                return;
+            }
+            var match = Regex.Match(beforeCaret ?? "", @"(?:^|\s)@([^\s@]{0,32})$");
+            if (!match.Success)
+            {
+                if (_mentionInline)
+                {
+                    _mentionInline = false;
+                    MentionPopup.IsOpen = false;
+                }
+                return;
+            }
+
+            _mentionInline = true;
+            _mentionQuery = match.Groups[1].Value;
+            // The token to replace is the "@" plus everything typed after it.
+            _mentionToken = _mentionQuery.Length + 1;
+            MentionPopup.PlacementTarget = ComposerBox;
+            MentionPopup.Placement = System.Windows.Controls.Primitives.PlacementMode.Top;
+            if (!MentionPopup.IsOpen)
+            {
+                MentionPopup.IsOpen = true;
+            }
+
+            if (_mentionTimer == null)
+            {
+                _mentionTimer = new DispatcherTimer
+                {
+                    Interval = TimeSpan.FromMilliseconds(240)
+                };
+                _mentionTimer.Tick += delegate
+                {
+                    _mentionTimer.Stop();
+                    if (_mentionInline)
+                    {
+                        var ignored = LoadMentions(_mentionQuery);
+                    }
+                };
+            }
+            _mentionTimer.Stop();
+            _mentionTimer.Start();
+        }
+
+        private void OnMentionSearch(object sender, TextChangedEventArgs e)
+        {
+            if (_mentionTimer == null)
+            {
+                // A query per keystroke would hammer Discord; 280 ms after the
+                // last key is one request for a typed name.
+                _mentionTimer = new DispatcherTimer
+                {
+                    Interval = TimeSpan.FromMilliseconds(280)
+                };
+                _mentionTimer.Tick += delegate
+                {
+                    _mentionTimer.Stop();
+                    var ignored = LoadMentions(MentionSearch.Text);
+                };
+            }
+            _mentionTimer.Stop();
+            _mentionTimer.Start();
+        }
+
+        private async Task LoadMentions(string query)
+        {
+            if (_accountId.Length == 0 || _guildId.Length == 0)
+            {
+                return;
+            }
+            MentionHint.Text = "searching…";
+            var reply = await Ui.Run("chat.members",
+                                     Json.New(new object[]
+                                     {
+                                         "id", _accountId,
+                                         "guild_id", _guildId,
+                                         "query", query ?? "",
+                                         "limit", 12
+                                     }), "could not read the members");
+            MentionList.Children.Clear();
+            var members = reply == null ? null : Json.Arr(reply, "members");
+            if (members == null || members.Count == 0)
+            {
+                MentionHint.Text = "No member matched. Type more of the name, " +
+                                   "or this account may not see the server.";
+                return;
+            }
+            MentionHint.Text = "Click a name to put the @ in the box.";
+            foreach (var raw in members)
+            {
+                var map = Json.Obj(raw);
+                if (map != null)
+                {
+                    MentionList.Children.Add(BuildMentionRow(map));
+                }
+            }
+        }
+
+        private FrameworkElement BuildMentionRow(Dictionary<string, object> map)
+        {
+            var name = Json.Get(map, "name");
+            var userId = Json.Get(map, "id");
+            var tag = Json.Get(map, "tag");
+
+            var row = new Border
+            {
+                Background = Brushes.Transparent,
+                CornerRadius = new CornerRadius(7),
+                Padding = new Thickness(6, 5, 6, 5),
+                Margin = new Thickness(0, 1, 0, 1),
+                Cursor = Cursors.Hand,
+                ToolTip = tag.Length > 0 ? tag : name
+            };
+            var grid = new Grid();
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            grid.ColumnDefinitions.Add(new ColumnDefinition
+            {
+                Width = new GridLength(1, GridUnitType.Star)
+            });
+
+            var avatar = new Border
+            {
+                Width = 28,
+                Height = 28,
+                CornerRadius = new CornerRadius(14),
+                Background = RowSync.Avatar(name),
+                Margin = new Thickness(0, 0, 8, 0)
+            };
+            var avatarGrid = new Grid();
+            avatarGrid.Children.Add(new TextBlock
+            {
+                Text = Initials.Of(name),
+                FontSize = 10,
+                FontWeight = FontWeights.SemiBold,
+                Foreground = RowSync.AvatarInk(name),
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center
+            });
+            avatarGrid.Children.Add(new AvatarImage
+            {
+                UserId = userId,
+                Hash = Json.Get(map, "avatar")
+            });
+            avatar.Child = avatarGrid;
+            Grid.SetColumn(avatar, 0);
+            grid.Children.Add(avatar);
+
+            var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+            text.Children.Add(new TextBlock
+            {
+                Text = name.Length > 0 ? name : tag,
+                Style = (Style)FindResource("TRow"),
+                TextTrimming = TextTrimming.CharacterEllipsis
+            });
+            if (tag.Length > 0 && !string.Equals(tag, name,
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                text.Children.Add(new TextBlock
+                {
+                    Text = tag,
+                    Style = (Style)FindResource("TCap"),
+                    TextTrimming = TextTrimming.CharacterEllipsis
+                });
+            }
+            Grid.SetColumn(text, 1);
+            grid.Children.Add(text);
+            row.Child = grid;
+
+            row.MouseEnter += delegate { row.Background = Theme.Brush("Bg2"); };
+            row.MouseLeave += delegate { row.Background = Brushes.Transparent; };
+            row.MouseLeftButtonUp += delegate
+            {
+                if (userId.Length == 0)
+                {
+                    return;
+                }
+                if (_mentionInline)
+                {
+                    ComposerBox.ReplaceBeforeCaret(_mentionToken, "<@" + userId + "> ");
+                    _mentionInline = false;
+                }
+                else
+                {
+                    ComposerBox.Insert("<@" + userId + "> ");
+                }
+                MentionPopup.IsOpen = false;
+                ComposerBox.FocusBox();
+            };
+            return row;
+        }
+
         private static string Subtopic(Dictionary<string, object> map)
         {
             var topic = Json.Get(map, "topic");
@@ -483,17 +794,26 @@ namespace Alvoxa
         {
             var visible = 0;
             var hiddenCount = 0;
+            var searching = _channelTerm.Length > 0;
             foreach (var row in _channels)
             {
                 if (row.IsHeader)
                 {
                     // Headings are for browsing; while a search is running they
-                    // only get in the way.
-                    row.Visible = _channelTerm.Length == 0
-                        ? Visibility.Visible
-                        : Visibility.Collapsed;
+                    // only get in the way - and a fold must not hide a match,
+                    // so a search opens every category.
+                    row.Collapsed = !searching && row.CategoryId.Length > 0 &&
+                                    _collapsed.Contains(row.CategoryId);
+                    row.Visible = searching
+                        ? Visibility.Collapsed
+                        : Visibility.Visible;
                     continue;
                 }
+
+                // Folded categories are driven by the heading, not by the
+                // filter, so the two never fight over the same flag.
+                row.Collapsed = !searching && row.CategoryId.Length > 0 &&
+                                _collapsed.Contains(row.CategoryId);
 
                 if (row.Hidden)
                 {
@@ -505,10 +825,10 @@ namespace Alvoxa
                     }
                 }
 
-                var show = _channelTerm.Length == 0 ||
+                var show = !searching ||
                            (row.Name ?? "").IndexOf(_channelTerm, StringComparison.OrdinalIgnoreCase) >= 0;
                 row.Visible = show ? Visibility.Visible : Visibility.Collapsed;
-                if (show)
+                if (show && !row.Collapsed)
                 {
                     visible++;
                 }
@@ -528,15 +848,26 @@ namespace Alvoxa
                 ChannelHint.Text = _guildId.Length == 0
                     ? "Pick a server on the left."
                     : _channelsBusy
-                        ? "Reading the channelsÃ¢â‚¬Â¦"
+                        ? "Reading the channels…"
                         : "This server has no channels this account can see.";
                 ChannelHint.Visibility = Visibility.Visible;
             }
             else if (visible == 0)
             {
-                ChannelHint.Text = _channelTerm.Length > 0
+                var folded = false;
+                foreach (var row in _channels)
+                {
+                    if (row.IsHeader && row.Collapsed)
+                    {
+                        folded = true;
+                        break;
+                    }
+                }
+                ChannelHint.Text = searching
                     ? "Nothing matches \"" + _channelTerm + "\"."
-                    : "Every channel here is private - the eye button above shows them.";
+                    : folded
+                        ? "Every category is folded - click a heading to open it."
+                        : "Every channel here is private - the eye button above shows them.";
                 ChannelHint.Visibility = Visibility.Visible;
             }
             else
@@ -548,10 +879,81 @@ namespace Alvoxa
         private void OnToggleHidden(object sender, RoutedEventArgs e)
         {
             _showHidden = !_showHidden;
+            UiSettings.Set("mini_show_hidden", _showHidden);
             PaintChannels();
             Ui.Tell(_showHidden
                 ? "Showing the hidden and private channels."
                 : "Hiding the private channels again.");
+        }
+
+        // -- folding categories ------------------------------------------
+
+        /// <summary>The category ids the user has folded, for the open server.</summary>
+        private readonly HashSet<string> _collapsed = new HashSet<string>();
+
+        private void LoadCollapsedSet(string guildId)
+        {
+            _collapsed.Clear();
+            if (guildId.Length == 0)
+            {
+                return;
+            }
+            var raw = UiSettings.Get("mini_collapsed_" + guildId, "");
+            foreach (var part in raw.Split(new[] { ',' },
+                         StringSplitOptions.RemoveEmptyEntries))
+            {
+                var id = part.Trim();
+                if (id.Length > 0)
+                {
+                    _collapsed.Add(id);
+                }
+            }
+        }
+
+        private void SaveCollapsedSet(string guildId)
+        {
+            if (guildId.Length == 0)
+            {
+                return;
+            }
+            UiSettings.Set("mini_collapsed_" + guildId,
+                           string.Join(",", new List<string>(_collapsed).ToArray()));
+        }
+
+        /// <summary>Click a category heading to fold it, as Discord does.  The
+        /// fold sticks per server, so opening the same server tomorrow looks
+        /// the way it was left.</summary>
+        private void OnCategoryToggle(object sender, MouseButtonEventArgs e)
+        {
+            var row = RowOf<ChannelRow>(sender);
+            if (row == null || !row.IsHeader)
+            {
+                return;
+            }
+            var key = row.CategoryId.Length > 0 ? row.CategoryId : row.Name;
+            if (key.Length == 0)
+            {
+                return;
+            }
+            if (_collapsed.Contains(key))
+            {
+                _collapsed.Remove(key);
+            }
+            else
+            {
+                _collapsed.Add(key);
+            }
+            SaveCollapsedSet(_guildId);
+            var folded = _collapsed.Contains(key);
+            foreach (var one in _channels)
+            {
+                if (one.CategoryId == key)
+                {
+                    one.Collapsed = folded;
+                }
+            }
+            PaintChannels();
+            e.Handled = true;
         }
 
 
@@ -569,12 +971,15 @@ namespace Alvoxa
             // who is inside it, so joining is a decision rather than a guess.
             if (row.IsVoice)
             {
+                _channelId = row.Id;
+                _channelKind = row.Kind;
+                _voiceChannel = row;
                 foreach (var other in _channels)
                 {
                     other.Selected = other.Id == row.Id;
                 }
-                _voiceChannel = row;
-                LoadVoiceMembers();
+                VoiceTitle.Text = row.Name;
+                Ui.ShowVoice(_guildId, _guildName, row.Id, row.Name, _accountId);
                 return;
             }
 
@@ -610,9 +1015,10 @@ namespace Alvoxa
             // answer replaces it as soon as it lands, so the channel opens
             // rather than thinking about it first.
             List<ChatMessageState> cached;
-            if (_cache.TryGetValue(row.Id, out cached))
+            var cacheKey = MessageCacheKey(_accountId, _guildId, row.Id);
+            if (_cache.TryGetValue(cacheKey, out cached))
             {
-                MessagesHint.Text = "Opening " + row.Name + "Ã¢â‚¬Â¦";
+                MessagesHint.Text = "Opening " + row.Name + "…";
                 MessagesHint.Visibility = Visibility.Visible;
                 PaintCached(cached);
             }
@@ -643,6 +1049,44 @@ namespace Alvoxa
                 fresh.Add(row);
             }
             RowSync.Apply(_messages, fresh, row => row.Id, (current, next) => current.Absorb(next));
+            ApplyMessageGrouping();
+        }
+
+        /// <summary>
+        /// Discord draws the picture and the name once per run of messages from
+        /// the same author (within seven minutes), and only the text under the
+        /// rest of the run.  This walks the list and marks the continuations.
+        /// </summary>
+        private void ApplyMessageGrouping()
+        {
+            ChatMessageRow previous = null;
+            for (var i = 0; i < _messages.Count; i++)
+            {
+                var row = _messages[i];
+                if (row == null)
+                {
+                    continue;
+                }
+                var grouped = false;
+                if (previous != null && !previous.IsSystem && !row.IsSystem &&
+                    previous.AuthorId.Length > 0 &&
+                    string.Equals(previous.AuthorId, row.AuthorId,
+                                  StringComparison.Ordinal) &&
+                    previous.When != DateTime.MinValue &&
+                    row.When != DateTime.MinValue)
+                {
+                    var gap = row.When - previous.When;
+                    grouped = gap >= TimeSpan.Zero &&
+                              gap <= TimeSpan.FromMinutes(7.0);
+                }
+                row.Grouped = grouped;
+                previous = row;
+            }
+        }
+
+        private static string MessageCacheKey(string accountId, string guildId, string channelId)
+        {
+            return accountId + "/" + guildId + "/" + channelId;
         }
 
         // -- voice -------------------------------------------------------
@@ -659,10 +1103,13 @@ namespace Alvoxa
             {
                 return;
             }
+            var version = ++_voiceLoadVersion;
+            var accountId = _accountId;
+            var guildId = _guildId;
 
             VoicePanel.Visibility = Visibility.Visible;
             VoiceTitle.Text = channel.Name;
-            VoiceSubtitle.Text = "Reading who is insideÃ¢â‚¬Â¦";
+            VoiceSubtitle.Text = "Reading who is inside…";
             VoicePanelHint.Text = "";
             _voiceMembers.Clear();
 
@@ -670,10 +1117,16 @@ namespace Alvoxa
             {
                 var reply = await App.Client.Send("voice.members", Json.New(new object[]
                 {
-                    "id", _accountId,
-                    "guild_id", _guildId,
+                    "id", accountId,
+                    "guild_id", guildId,
                     "channel_id", channel.Id
                 }));
+                if (version != _voiceLoadVersion ||
+                    accountId != _accountId || guildId != _guildId ||
+                    !ReferenceEquals(channel, _voiceChannel))
+                {
+                    return;
+                }
 
                 var members = Json.Arr(Json.Obj(reply), "members");
                 _voiceMembers.Clear();
@@ -699,13 +1152,23 @@ namespace Alvoxa
             }
             catch (EngineException ex)
             {
-                VoiceSubtitle.Text = ex.Message;
+                if (version == _voiceLoadVersion)
+                {
+                    VoiceSubtitle.Text = ex.Message;
+                }
             }
-            catch (Exception)
+            catch (Exception ex)
             {
-                VoiceSubtitle.Text = "Could not read who is in this channel.";
+                if (version == _voiceLoadVersion)
+                {
+                    VoiceSubtitle.Text = "Could not read who is in this channel: " + ex.Message;
+                }
             }
 
+            if (version != _voiceLoadVersion)
+            {
+                return;
+            }
             VoicePanelHint.Text = _accountId.Length == 0
                 ? "Pick an account first."
                 : "Joining sends " + AccountName() + " into this channel.";
@@ -718,7 +1181,22 @@ namespace Alvoxa
             {
                 return "the picked account";
             }
-            return account.Name.Length > 0 ? account.Name : account.Id;
+            return Shown(account);
+        }
+
+        /// <summary>
+        /// What to call an account on screen: the Discord username once the
+        /// account has connected, and the label it was saved with until then.
+        /// </summary>
+        private static string Shown(AccountState account)
+        {
+            var tag = (account.Tag ?? "").Trim();
+            if (tag.Length > 0)
+            {
+                return tag;
+            }
+            var name = (account.Name ?? "").Trim();
+            return name.Length > 0 ? name : account.Id;
         }
 
         private void HideVoicePanel()
@@ -740,11 +1218,12 @@ namespace Alvoxa
         /// </summary>
         private void OnVoiceMember(object sender, System.Windows.Input.MouseButtonEventArgs e)
         {
-            if (_channelId.Length == 0)
+            var channel = _voiceChannel;
+            if (channel == null || channel.Id.Length == 0)
             {
                 return;
             }
-            Ui.ShowVoice(_guildId, _guildName, _channelId, ChannelTitle.Text.TrimStart('#'));
+            Ui.ShowVoice(_guildId, _guildName, channel.Id, channel.Name, _accountId);
         }
 
         private async void OnVoiceJoin(object sender, RoutedEventArgs e)
@@ -760,9 +1239,20 @@ namespace Alvoxa
         /// <summary>Send this account into a voice channel.</summary>
         private async Task JoinVoice(ChannelRow row)
         {
-            if (_accountId.Length == 0)
+            var account = Account();
+            if (account == null)
             {
                 Ui.Tell("Pick an account first.");
+                return;
+            }
+            if (!account.LoggedIn)
+            {
+                Ui.Tell(Shown(account) + " is offline. Connect it before joining voice.", true);
+                return;
+            }
+            if (!InServer(account, _guildId))
+            {
+                Ui.Tell(Shown(account) + " is not in " + _guildName + ".", true);
                 return;
             }
 
@@ -777,9 +1267,26 @@ namespace Alvoxa
             if (reply != null)
             {
                 VoicePanelHint.Text = Json.Get(reply, "message",
-                                               "Sending " + AccountName() + " into " + row.Name + "Ã¢â‚¬Â¦");
-                Ui.Tell(Json.Get(reply, "message", "Sending the account into voiceÃ¢â‚¬Â¦"));
+                                               "Sending " + AccountName() + " into " + row.Name + "…");
+                Ui.Tell(Json.Get(reply, "message", "Sending the account into voice…"));
+                Ui.ShowVoice(_guildId, _guildName, row.Id, row.Name, _accountId);
             }
+        }
+
+        private static bool InServer(AccountState account, string guildId)
+        {
+            if (account == null || account.Guilds == null || guildId.Length == 0)
+            {
+                return false;
+            }
+            foreach (var guild in account.Guilds)
+            {
+                if (guild.Id == guildId)
+                {
+                    return true;
+                }
+            }
+            return false;
         }
 
         // -- files -------------------------------------------------------
@@ -844,7 +1351,7 @@ namespace Alvoxa
                 : "In voice";
 
             var bits = new List<string>();
-            bits.Add("as " + account.Name);
+            bits.Add("as " + Shown(account));
             if (account.VoiceMembers > 0)
             {
                 bits.Add(account.VoiceMembers + " in the channel");
@@ -861,7 +1368,7 @@ namespace Alvoxa
             {
                 bits.Add("playing");
             }
-            VoiceNote.Text = string.Join("  Ã‚Â·  ", bits.ToArray());
+            VoiceNote.Text = string.Join("  ·  ", bits.ToArray());
 
             VoiceMuteButton.Content = account.SelfMute ? "Unmute" : "Mute";
             VoiceDeafButton.Content = account.SelfDeaf ? "Undeafen" : "Deafen";
@@ -951,7 +1458,7 @@ namespace Alvoxa
             // at once instead of starting over.
             if (chat.Messages.Count > 0)
             {
-                _cache[chat.ChannelId] = chat.Messages;
+                _cache[MessageCacheKey(chat.AccountId, chat.GuildId, chat.ChannelId)] = chat.Messages;
             }
 
             if (chat.Error.Length > 0)
@@ -970,6 +1477,7 @@ namespace Alvoxa
             }
 
             RowSync.Apply(_messages, fresh, row => row.Id, (current, next) => current.Absorb(next));
+            ApplyMessageGrouping();
 
             MessagesHint.Visibility = _messages.Count == 0
                 ? Visibility.Visible
@@ -980,7 +1488,7 @@ namespace Alvoxa
                 MessagesHint.Text = chat.Error.Length > 0
                     ? chat.Error
                     : chat.Loading
-                        ? "Reading the channelÃ¢â‚¬Â¦"
+                        ? "Reading the channel…"
                         : "Nothing has been said here yet.";
             }
 
@@ -1014,7 +1522,7 @@ namespace Alvoxa
 
             ComposerBox.Placeholder = selectedChannel && !_canSend
                 ? "No permission to write in this channel"
-                : "Write a messageÃ¢â‚¬Â¦";
+                : "Write a message…";
 
             PaintSendNote();
         }
@@ -1111,12 +1619,14 @@ namespace Alvoxa
             var reply = await Ui.Run("chat.upload", Json.New(new object[]
             {
                 "path", picker.FileName,
-                "text", ComposerBox.Text.Trim()
+                "text", ComposerBox.Text.Trim(),
+                "reply_to", _replyingTo
             }), "could not upload that file");
 
             if (reply != null)
             {
                 ComposerBox.Clear();
+                ClearReply();
             }
         }
 
@@ -1166,7 +1676,7 @@ namespace Alvoxa
             }
 
             var reply = await Ui.Run("chat.send",
-                Json.New(new object[] { "text", text }), "could not send");
+                Json.New(new object[] { "text", text, "reply_to", _replyingTo }), "could not send");
 
             // The text is only thrown away once the engine has taken it.  A
             // send that Discord refuses puts it straight back, so a long
@@ -1174,6 +1684,7 @@ namespace Alvoxa
             if (reply != null)
             {
                 ComposerBox.Clear();
+                ClearReply();
             }
         }
 
@@ -1233,6 +1744,21 @@ namespace Alvoxa
             ComposerBox.Writable = _channelId.Length > 0 && _canSend;
             ComposerBox.CloseEmoji();
             ComposerBox.Clear();
+            ClearReply();
+        }
+
+        private void OnCancelReply(object sender, RoutedEventArgs e)
+        {
+            ClearReply();
+        }
+
+        private void ClearReply()
+        {
+            _replyingTo = "";
+            if (ReplyingBar != null)
+            {
+                ReplyingBar.Visibility = Visibility.Collapsed;
+            }
         }
 
         private async void OnDelete(object sender, RoutedEventArgs e)
@@ -1243,7 +1769,7 @@ namespace Alvoxa
                 return;
             }
 
-            var preview = row.Body.Length > 90 ? row.Body.Substring(0, 90) + "Ã¢â‚¬Â¦" : row.Body;
+            var preview = row.Body.Length > 90 ? row.Body.Substring(0, 90) + "…" : row.Body;
             if (!Ui.Ask("Delete message", "Delete \"" + preview + "\"? This cannot be undone.",
                         "Delete", "Keep it"))
             {
@@ -1278,22 +1804,74 @@ namespace Alvoxa
             if (row == null) return;
             var btn = sender as Button;
             var emoji = btn != null && btn.Content != null ? btn.Content.ToString() : "\U0001F44D";
-            await Ui.Run("reactions.add", Json.New(new object[] { "message_id", row.Id, "emoji", emoji }), "could not react");
+            await ReactTo(row, emoji);
+        }
+
+        private async Task ReactTo(ChatMessageRow row, string emoji)
+        {
+            if (row == null || string.IsNullOrEmpty(emoji))
+            {
+                return;
+            }
+            await Ui.Run("chat.react", Json.New(new object[]
+            {
+                "message_id", row.Id,
+                "emoji", emoji
+            }), "could not react");
+        }
+
+        /// <summary>A small emoji menu for reacting to one message.</summary>
+        private void OpenReactionMenu(object target, ChatMessageRow row)
+        {
+            if (row == null)
+            {
+                return;
+            }
+            var menu = new ContextMenu();
+            var common = new[]
+            {
+                "\U0001F44D", "\u2764\uFE0F", "\U0001F602", "\U0001F62E",
+                "\U0001F622", "\U0001F525", "\U0001F389", "\U0001F440"
+            };
+            foreach (var emoji in common)
+            {
+                var item = new MenuItem { Header = emoji, FontSize = 15 };
+                var picked = emoji;
+                item.Click += async delegate { await ReactTo(row, picked); };
+                menu.Items.Add(item);
+            }
+            menu.PlacementTarget = target as UIElement;
+            menu.IsOpen = true;
         }
 
         private void OnOpenEmojiForMsg(object sender, RoutedEventArgs e)
         {
-            var row = RowOf<ChatMessageRow>(sender);
-            if (row == null) return;
-            try {
-                var popup = this.FindName("EmojiPopup") as System.Windows.Controls.Primitives.Popup;
-                if (popup != null) { popup.PlacementTarget = sender as UIElement; popup.IsOpen = true; }
-            } catch {}
+            OpenReactionMenu(sender, RowOf<ChatMessageRow>(sender));
         }
 
         private void OnReplyMsg(object sender, RoutedEventArgs e)
         {
-            Ui.Tell("Reply.");
+            var row = RowOf<ChatMessageRow>(sender);
+            if (row == null)
+            {
+                return;
+            }
+            if (_editing.Length > 0)
+            {
+                ClearEdit();
+            }
+            _replyingTo = row.Id ?? "";
+            var snippet = (row.Body ?? "").Replace("\r", " ").Replace("\n", " ").Trim();
+            if (snippet.Length > 60)
+            {
+                snippet = snippet.Substring(0, 57) + "...";
+            }
+            ReplyingText.Text = snippet.Length > 0
+                ? "Replying to @" + row.Author + ": " + snippet
+                : "Replying to @" + row.Author;
+            ReplyingBar.Visibility = Visibility.Visible;
+            ComposerBox.FocusBox();
+            ComposerBox.CaretToEnd();
         }
 
         private void OnMsgMore(object sender, RoutedEventArgs e)
@@ -1302,23 +1880,38 @@ namespace Alvoxa
             if (row == null) return;
             var m = new ContextMenu();
             var a1 = new MenuItem { Header = "Add Reaction" };
-            a1.Click += (ss,ee) => {
-                try {
-                    var popup = this.FindName("EmojiPopup") as System.Windows.Controls.Primitives.Popup;
-                    if (popup != null) { popup.PlacementTarget = sender as UIElement; popup.IsOpen = true; }
-                } catch {}
+            a1.Click += (ss, ee) => OpenReactionMenu(sender, row);
+            var a2 = new MenuItem { Header = "Forward (copy the text)" };
+            a2.Click += (ss, ee) =>
+            {
+                try
+                {
+                    System.Windows.Clipboard.SetText(row.Body ?? "");
+                    Ui.Tell("Copied — paste it into the channel you want to forward it to.");
+                }
+                catch { }
             };
-            var a2 = new MenuItem { Header = "Forward" };
             var a3 = new MenuItem { Header = "Copy Text" };
-            a3.Click += (ss,ee) => { try { System.Windows.Clipboard.SetText(row.Body ?? ""); Ui.Tell("Copied."); } catch {} };
-            var a4 = new MenuItem { Header = "Mark Unread" };
+            a3.Click += (ss, ee) => { try { System.Windows.Clipboard.SetText(row.Body ?? ""); Ui.Tell("Copied."); } catch { } };
             var a5 = new MenuItem { Header = "Copy Message Link" };
-            a5.Click += (ss,ee) => { try { System.Windows.Clipboard.SetText(row.Id ?? ""); Ui.Tell("Copied."); } catch {} };
+            a5.Click += (ss, ee) =>
+            {
+                try
+                {
+                    var link = "https://discord.com/channels/" + _guildId + "/" +
+                               _channelId + "/" + row.Id;
+                    System.Windows.Clipboard.SetText(link);
+                    Ui.Tell("Message link copied.");
+                }
+                catch { }
+            };
             var a6 = new MenuItem { Header = "Speak Message" };
-            a6.Click += (ss,ee) => { try { var syn = new System.Speech.Synthesis.SpeechSynthesizer(); syn.SpeakAsync(row.Body ?? ""); } catch {} };
+            a6.Click += (ss, ee) => { try { var syn = new System.Speech.Synthesis.SpeechSynthesizer(); syn.SpeakAsync(row.Body ?? ""); } catch { } };
             var a7 = new MenuItem { Header = "Copy Message ID" };
-            a7.Click += (ss,ee) => { try { System.Windows.Clipboard.SetText(row.Id ?? ""); Ui.Tell("Copied ID."); } catch {} };
-            m.Items.Add(a1); m.Items.Add(a2); m.Items.Add(a3); m.Items.Add(a4); m.Items.Add(a5); m.Items.Add(a6); m.Items.Add(a7);
+            a7.Click += (ss, ee) => { try { System.Windows.Clipboard.SetText(row.Id ?? ""); Ui.Tell("Copied ID."); } catch { } };
+            m.Items.Add(a1); m.Items.Add(a2); m.Items.Add(a3);
+            m.Items.Add(new Separator());
+            m.Items.Add(a5); m.Items.Add(a6); m.Items.Add(a7);
             m.PlacementTarget = sender as UIElement;
             m.IsOpen = true;
         }

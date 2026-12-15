@@ -80,8 +80,7 @@ namespace Alvoxa
 
         private void Show(ImageSource source)
         {
-            Source = source;
-            Visibility = Visibility.Visible;
+            ImageEffects.Reveal(this, source);
             if (FrameWidth > 0.0)
             {
                 MaxWidth = FrameWidth;

@@ -8,25 +8,27 @@ no command reaches into a worker or a global.
 from __future__ import annotations
 
 import json
-import os
 import threading
 import time
 
 from . import accounts as account_store
 from . import config, deps, guilds
+from .audio import display_name, thumbnail_for_media, artist_for_media, album_for_media
 from .captcha import CaptchaBroker
 from .chat import ChatManager
 from .controller import Controller
 from .errors import EngineError
 from .listener import ListenManager
-from .log import info
+from .log import info, warn
 from .loop import LOOP
 
 
 class Engine:
     def __init__(self, on_change=None) -> None:
         self.on_change = on_change or (lambda: None)
-        self.capabilities = deps.summary()
+        # Draw the last answer straight away (a tiny disk read), then refresh
+        # it in the background.  The card is never an empty "checking…" wall.
+        self.capabilities = deps.cached_summary() or {"_pending": True}
 
         # The broker is built first because every account's client is handed
         # its callback at login; it only learns about the controller after,
@@ -43,6 +45,20 @@ class Engine:
         self._dirty = threading.Event()
         self._started_at = time.time()
         self._closing = False
+        self._capability_thread = threading.Thread(
+            target=self._load_capabilities,
+            name="capability-check",
+            daemon=True)
+        self._capability_thread.start()
+
+    def _load_capabilities(self) -> None:
+        try:
+            capabilities = deps.summary()
+        except Exception as exc:
+            warn(f"capability check failed: {exc}")
+            capabilities = {"_check_error": str(exc)}
+        self.capabilities = capabilities
+        self._touch()
 
     # ------------------------------------------------------------------
     # change notification
@@ -82,7 +98,10 @@ class Engine:
             "accounts": [a.state() for a in self.controller.accounts],
             "playback": {
                 "path": session.path,
-                "name": os.path.basename(session.path) if session.path else "",
+                "name": display_name(session.path),
+                "thumbnail": thumbnail_for_media(session.path),
+                "artist": artist_for_media(session.path),
+                "album": album_for_media(session.path),
                 "position": round(session.position(), 1),
                 "duration": round(session.duration, 1),
                 "running": bool(session.running),
@@ -90,10 +109,12 @@ class Engine:
                 "boost": session.boost,
                 "loop": bool(session.loop),
                 "playing": sum(1 for a in self.controller.accounts if a.playing),
+                "playlist": self.controller.playlist_state(),
             },
             "listen": self.listen.status(),
             "chat": self.chat.status(),
             "captcha": self.captcha.status(),
+            "follow_me": self.controller.follow_me_status(),
             "guilds": guilds.known_guilds(self.controller),
         }
 
@@ -127,9 +148,13 @@ class Engine:
         info(f"imported {len(added)} account(s), skipped "
              f"{len(entries) - len(added)} duplicate(s)")
         self._touch()
+        message = ("Imported " + str(len(added)) + " account(s).")
+        if connect and added:
+            message += " Connecting now."
         return {"added": len(added),
                 "skipped": len(entries) - len(added),
-                "ids": added}
+                "ids": added,
+                "message": message}
 
     def export_accounts(self) -> dict:
         return {"count": len(self.controller.accounts),

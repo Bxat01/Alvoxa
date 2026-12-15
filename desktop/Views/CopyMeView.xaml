@@ -1,0 +1,353 @@
+<UserControl x:Class="Alvoxa.CopyMeView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:Alvoxa">
+  <!--
+    Copy Me: look inside a server, tick the emojis and stickers worth
+    keeping, and write them into one folder named after the server.
+  -->
+  <Grid Margin="28,24,28,24">
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="*" />
+      <RowDefinition Height="Auto" />
+    </Grid.RowDefinitions>
+
+    <!-- ==============================================================
+         Heading
+         ============================================================== -->
+    <StackPanel Grid.Row="0">
+      <TextBlock Text="Copy Me" Style="{StaticResource TPage}" />
+      <TextBlock Style="{StaticResource TBody}"
+                 Margin="0,7,0,0"
+                 TextWrapping="Wrap"
+                 Text="Select emojis and stickers from any server. Download them into separate server folders or put everything together in one folder." />
+    </StackPanel>
+
+    <!-- ==============================================================
+         Where the files go
+         ============================================================== -->
+    <Border Grid.Row="1" Style="{StaticResource Card}" Margin="0,16,0,0">
+      <Grid>
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="Auto" />
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="Auto" />
+          <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+
+        <TextBlock Grid.Column="0"
+                   Text="Save to"
+                   Style="{StaticResource TCap}"
+                   FontWeight="SemiBold"
+                   VerticalAlignment="Center"
+                   Margin="0,0,12,0" />
+
+        <TextBox x:Name="RootPath"
+                 Grid.Column="1"
+                 IsReadOnly="True"
+                 MinHeight="32"
+                 VerticalContentAlignment="Center"
+                 ToolTip="The folder Copy Me writes into" />
+
+        <Button Grid.Column="2"
+                Content="Choose folder"
+                Style="{StaticResource Btn}"
+                Padding="12,0" MinHeight="32"
+                Margin="10,0,0,0"
+                Click="OnBrowse" />
+
+        <Button Grid.Column="3"
+                Content="Open"
+                Style="{StaticResource BtnFlat}"
+                Padding="12,0" MinHeight="32"
+                Margin="6,0,0,0"
+                Click="OnOpenFolder" />
+      </Grid>
+    </Border>
+
+    <!-- ==============================================================
+         Servers on the left, what is inside the selected one on the right
+         ============================================================== -->
+    <Grid Grid.Row="2" Margin="0,16,0,0">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="390" />
+        <ColumnDefinition Width="*" />
+      </Grid.ColumnDefinitions>
+
+      <Border Grid.Column="0" Style="{StaticResource Card}" Margin="0,0,14,0">
+        <Grid>
+          <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+          </Grid.RowDefinitions>
+
+          <TextBlock Grid.Row="0"
+                     Text="Read with these accounts"
+                     Style="{StaticResource TSection}" />
+
+          <local:AccountPicker Grid.Row="1"
+                               x:Name="Picker"
+                               Height="128"
+                               Margin="0,10,0,0"
+                               Placeholder="search an account" />
+
+          <Button Grid.Row="2"
+                  Content="Scan servers"
+                  Style="{StaticResource BtnPrimary}"
+                  MinHeight="32"
+                  Margin="0,10,0,0"
+                  Click="OnScan" />
+
+          <Grid Grid.Row="3" Margin="0,16,0,0">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock Grid.Column="0"
+                       Text="Servers"
+                       Style="{StaticResource TSection}"
+                       VerticalAlignment="Center" />
+            <TextBlock Grid.Column="1"
+                       x:Name="CountText"
+                       Style="{StaticResource TCap}"
+                       VerticalAlignment="Center" />
+          </Grid>
+
+          <Grid Grid.Row="4" Margin="0,10,0,0">
+            <Grid.RowDefinitions>
+              <RowDefinition Height="Auto" />
+              <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+
+            <Grid Grid.Row="0" Margin="0,0,0,8">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+              </Grid.ColumnDefinitions>
+              <TextBox x:Name="Filter"
+                       Grid.Column="0"
+                       MinHeight="30"
+                       Tag="Search servers" />
+              <CheckBox x:Name="SelectAll"
+                        Grid.Column="1"
+                        Content="All"
+                        Margin="12,0,0,0"
+                        VerticalAlignment="Center"
+                        Checked="OnSelectAllServers"
+                        Unchecked="OnSelectAllServers" />
+            </Grid>
+
+            <ListBox x:Name="Servers"
+                     Grid.Row="1"
+                     BorderThickness="0"
+                     Background="Transparent"
+                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                     SelectionChanged="OnServerSelected">
+              <ListBox.ItemContainerStyle>
+                <Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
+                  <Setter Property="Visibility" Value="{Binding Visible}" />
+                </Style>
+              </ListBox.ItemContainerStyle>
+              <ListBox.ItemTemplate>
+                <DataTemplate>
+                  <Grid Margin="0,3">
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="Auto" />
+                      <ColumnDefinition Width="Auto" />
+                      <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+
+                    <CheckBox Grid.Column="0"
+                              IsChecked="{Binding IsChecked, Mode=TwoWay}"
+                              Checked="OnServerTicked"
+                              Unchecked="OnServerUnticked"
+                              VerticalAlignment="Center"
+                              Margin="0,0,11,0" />
+
+                    <Border Grid.Column="1"
+                            Width="32" Height="32"
+                            CornerRadius="9"
+                            Background="{Binding Avatar}"
+                            Margin="0,0,11,0">
+                      <Grid>
+                        <TextBlock Text="{Binding Initial}"
+                                   Foreground="{Binding InitialInk}"
+                                   FontSize="11" FontWeight="SemiBold"
+                                   HorizontalAlignment="Center"
+                                   VerticalAlignment="Center" />
+                        <local:AvatarImage UserId="{Binding Id}"
+                                           Hash="{Binding Icon}"
+                                           Guild="True"
+                                           Round="False" />
+                      </Grid>
+                    </Border>
+
+                    <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                      <TextBlock Text="{Binding Name}"
+                                 Style="{StaticResource TRow}"
+                                 TextWrapping="NoWrap"
+                                 TextTrimming="CharacterEllipsis" />
+                      <TextBlock Text="{Binding Summary}"
+                                 Style="{StaticResource TCap}"
+                                 TextWrapping="NoWrap"
+                                 TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                  </Grid>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+          </Grid>
+        </Grid>
+      </Border>
+
+      <Border Grid.Column="1" Style="{StaticResource Card}">
+        <Grid>
+          <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+          </Grid.RowDefinitions>
+
+          <Grid Grid.Row="0">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <StackPanel Grid.Column="0" Margin="0,0,10,0">
+              <TextBlock x:Name="PreviewTitle"
+                         Text="Pick a server"
+                         Style="{StaticResource TSection}"
+                         TextTrimming="CharacterEllipsis" />
+              <TextBlock x:Name="PreviewCount"
+                         Style="{StaticResource TCap}"
+                         TextTrimming="CharacterEllipsis"
+                         Margin="0,3,0,0" />
+            </StackPanel>
+            <StackPanel Grid.Column="1"
+                        Orientation="Horizontal"
+                        VerticalAlignment="Center">
+              <Button x:Name="FilterAll"
+                      Content="All"
+                      Style="{StaticResource ChoiceOn}"
+                      Padding="10,0"
+                      Click="OnFilterAll" />
+              <Button x:Name="FilterEmojis"
+                      Content="Emojis"
+                      Style="{StaticResource ChoiceOff}"
+                      Padding="10,0" Margin="3,0,0,0"
+                      Click="OnFilterEmojis" />
+              <Button x:Name="FilterStickers"
+                      Content="Stickers"
+                      Style="{StaticResource ChoiceOff}"
+                      Padding="10,0" Margin="3,0,0,0"
+                      Click="OnFilterStickers" />
+            </StackPanel>
+          </Grid>
+
+          <Grid Grid.Row="1" Margin="0,12,0,6">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock Grid.Column="0"
+                       Text="Tick the files to keep"
+                       Style="{StaticResource TCap}"
+                       VerticalAlignment="Center" />
+            <StackPanel Grid.Column="1" Orientation="Horizontal">
+              <Button Content="Select all"
+                      Style="{StaticResource BtnFlat}"
+                      Padding="9,0" MinHeight="28" FontSize="11.5"
+                      Click="OnSelectAllAssets" />
+              <Button Content="Clear all"
+                      Style="{StaticResource BtnFlat}"
+                      Padding="9,0" MinHeight="28" FontSize="11.5"
+                      Margin="3,0,0,0"
+                      Click="OnClearAssets" />
+            </StackPanel>
+          </Grid>
+
+          <Grid Grid.Row="2">
+            <ScrollViewer VerticalScrollBarVisibility="Auto"
+                          HorizontalScrollBarVisibility="Disabled">
+              <ItemsControl x:Name="Tiles">
+                <ItemsControl.ItemsPanel>
+                  <ItemsPanelTemplate>
+                    <WrapPanel />
+                  </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate>
+                    <local:AssetTile />
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </ScrollViewer>
+
+            <TextBlock x:Name="PreviewEmpty"
+                       Style="{StaticResource TBody}"
+                       Text="Choose a server on the left to see what it has."
+                       HorizontalAlignment="Center"
+                       VerticalAlignment="Center"
+                       TextWrapping="Wrap"
+                       TextAlignment="Center"
+                       MaxWidth="360" />
+          </Grid>
+        </Grid>
+      </Border>
+    </Grid>
+
+    <!-- ==============================================================
+         The one action that matters
+         ============================================================== -->
+    <Grid Grid.Row="3" Margin="0,14,0,0">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="Auto" />
+        <ColumnDefinition Width="Auto" />
+      </Grid.ColumnDefinitions>
+
+      <StackPanel Grid.Column="0" VerticalAlignment="Center">
+        <TextBlock x:Name="ProgressText"
+                   Style="{StaticResource TCap}"
+                   Text="Ready." />
+        <StackPanel Orientation="Horizontal" Margin="0,3,0,0">
+          <TextBlock x:Name="SelectedCountText"
+                     Style="{StaticResource TCap}"
+                     VerticalAlignment="Center"
+                     Text="0 selected across 0 servers" />
+          <Button Content="Clear every selection"
+                  Style="{StaticResource BtnFlat}"
+                  Padding="8,0" MinHeight="24" FontSize="11"
+                  Margin="10,0,0,0"
+                  Click="OnClearEverySelection" />
+        </StackPanel>
+        <ProgressBar x:Name="DownloadProgress"
+                     Height="5" Margin="0,7,0,0"
+                     Visibility="Collapsed"
+                     IsIndeterminate="False" />
+      </StackPanel>
+
+      <Button x:Name="CloneButton"
+              Grid.Column="1"
+              Content="Clone to server"
+              Style="{StaticResource Btn}"
+              MinHeight="38"
+              Padding="18,0"
+              Margin="0,0,8,0"
+              Click="OnCloneToServer" />
+
+      <Button x:Name="DownloadButton"
+              Grid.Column="2"
+              Content="Download selected files"
+              Style="{StaticResource BtnPrimary}"
+              MinHeight="38"
+              Padding="20,0"
+              Click="OnDownload" />
+    </Grid>
+  </Grid>
+</UserControl>

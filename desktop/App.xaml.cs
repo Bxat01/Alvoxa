@@ -9,6 +9,10 @@ namespace Alvoxa
         /// <summary>The single connection to the engine. Every button goes here.</summary>
         public static EngineClient Client { get; private set; }
 
+        /// <summary>Held for the life of the process so a second copy of the
+        /// window cannot fight this one for the engine pipe.</summary>
+        private static System.Threading.Mutex _single;
+
         /// <summary>Project folder - the engine lives next to it.</summary>
         public static string ProjectRoot { get; private set; }
 
@@ -67,6 +71,17 @@ namespace Alvoxa
 
         protected override void OnStartup(StartupEventArgs e)
         {
+            // Two copies of the window would share one engine and fight over
+            // its pipe, so only the first one runs.  The OS drops the mutex
+            // when this process dies, so a crash never locks the app out.
+            bool first;
+            _single = new System.Threading.Mutex(true, "Alvoxa.Desktop.SingleInstance", out first);
+            if (!first)
+            {
+                Shutdown();
+                return;
+            }
+
             Note("startup: root=" + (ProjectRoot ?? "(none)"));
             // The remembered theme has to be applied before the first window
             // is built, or it would flash the wrong colours on the way in.
@@ -75,6 +90,12 @@ namespace Alvoxa
             Note("theme=" + Theme.Current);
             base.OnStartup(e);
             Note("base startup done");
+
+            // The window is built here rather than from StartupUri, so a
+            // second copy exits before it wastes time building one.
+            var window = new MainWindow();
+            MainWindow = window;
+            window.Show();
         }
 
         /// <summary>

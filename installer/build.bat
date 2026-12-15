@@ -11,6 +11,8 @@ set "BUILD_DEPENDENCIES=%LOCALAPPDATA%\Alvoxa\build-deps"
 set "CSCTOOL=%BUILD_DEPENDENCIES%\Microsoft.Net.Compilers.Toolset.4.14.0\tasks\net472"
 set "WEBVIEW_PACKAGE=%BUILD_DEPENDENCIES%\Microsoft.Web.WebView2.1.0.4258.31"
 set "WEBVIEW_BOOTSTRAPPER=%PREREQUISITES%\MicrosoftEdgeWebview2Setup.exe"
+set "ALVOXA_BUILD_OUTPUT=%BUILD%\desktop-build"
+set "ALVOXA_DESKTOP_OUTPUT=%ALVOXA_BUILD_OUTPUT%"
 
 cd /d "%ROOT%"
 
@@ -26,6 +28,8 @@ if not exist "%PY%" (
 
 echo Installing packaging and engine dependencies...
 "%PY%" -m pip install --disable-pip-version-check -r "%~dp0requirements-build.txt" -r "%ROOT%\requirements.txt"
+if errorlevel 1 exit /b 1
+"%PY%" -m pip install --disable-pip-version-check --no-deps "discord-native-voice==0.1.1"
 if errorlevel 1 exit /b 1
 
 if not exist "%BUILD%" mkdir "%BUILD%"
@@ -49,6 +53,8 @@ echo Bundling the Python engine...
     --paths "%ROOT%" ^
     --add-data "%ROOT%\engine;engine" ^
     --collect-all discord ^
+    --collect-all discord.ext.native_voice ^
+    --collect-all imageio_ffmpeg ^
     --collect-all davey ^
     --collect-all aiohttp ^
     --collect-all websockets ^

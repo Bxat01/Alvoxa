@@ -25,31 +25,11 @@ namespace Alvoxa
 
         private static readonly Dictionary<string, ImageSource> Ready =
             new Dictionary<string, ImageSource>();
-        private static readonly HashSet<string> Failed = new HashSet<string>();
+        private static readonly Dictionary<string, DateTime> FailedAt =
+            new Dictionary<string, DateTime>();
         private static readonly Dictionary<string, List<Action<ImageSource>>> Waiting =
             new Dictionary<string, List<Action<ImageSource>>>();
         private static readonly object Gate = new object();
-        private static string _folder;
-
-        private static string Folder()
-        {
-            if (_folder != null)
-            {
-                return _folder;
-            }
-            var root = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-            _folder = Path.Combine(root, "Alvoxa", "media");
-            try
-            {
-                Directory.CreateDirectory(_folder);
-            }
-            catch (Exception)
-            {
-                // A read-only profile is fine: the picture is simply fetched
-                // again next time.
-            }
-            return _folder;
-        }
 
         private static string KeyOf(string url)
         {
@@ -80,31 +60,18 @@ namespace Alvoxa
                 {
                     return found;
                 }
-                if (Failed.Contains(key))
+                if (RecentlyFailed(key))
                 {
                     return null;
                 }
             }
 
-            var path = Path.Combine(Folder(), key + ".img");
-            if (!File.Exists(path))
-            {
-                return null;
-            }
-            var image = Decode(ReadAll(path));
-            if (image == null)
-            {
-                return null;
-            }
-            lock (Gate)
-            {
-                Ready[key] = image;
-            }
-            return image;
+            return null;
         }
 
         /// <summary>Ask for a picture; <paramref name="ready"/> gets it, or null.</summary>
-        public static void Fetch(string url, Action<ImageSource> ready)
+        public static void Fetch(string url, Action<ImageSource> ready,
+                                 int decodeWidth = 0)
         {
             if (ready == null || string.IsNullOrEmpty(url))
             {
@@ -123,7 +90,7 @@ namespace Alvoxa
                     ready(Ready[key]);
                     return;
                 }
-                if (Failed.Contains(key))
+                if (RecentlyFailed(key))
                 {
                     ready(null);
                     return;
@@ -137,82 +104,28 @@ namespace Alvoxa
                 Waiting[key] = new List<Action<ImageSource>> { ready };
             }
 
-            var path = Path.Combine(Folder(), key + ".img");
             Task.Run(delegate
             {
-                var image = Download(url, path);
+                var image = Download(url, decodeWidth);
                 Deliver(key, image);
             });
         }
 
-        private static ImageSource Download(string url, string path)
+        private static bool RecentlyFailed(string key)
         {
-            try
+            DateTime when;
+            if (!FailedAt.TryGetValue(key, out when))
             {
-                byte[] data;
-                if (File.Exists(path))
-                {
-                    data = File.ReadAllBytes(path);
-                }
-                else
-                {
-                    using (var client = new WebClient())
-                    {
-                        client.Headers["User-Agent"] = "Alvoxa";
-                        data = client.DownloadData(url);
-                    }
-                    if (data != null && data.LongLength <= MaxBytes)
-                    {
-                        try
-                        {
-                            File.WriteAllBytes(path, data);
-                        }
-                        catch (Exception)
-                        {
-                            // Keeping it is optional; showing it is not.
-                        }
-                    }
-                }
-                return Decode(data);
+                return false;
             }
-            catch (Exception)
-            {
-                return null;
-            }
+            return (DateTime.UtcNow - when).TotalMinutes < 5.0;
         }
 
-        private static byte[] ReadAll(string path)
+        private static ImageSource Download(string url, int decodeWidth)
         {
-            try
-            {
-                return File.ReadAllBytes(path);
-            }
-            catch (Exception)
-            {
-                return null;
-            }
-        }
-
-        private static ImageSource Decode(byte[] data)
-        {
-            if (data == null || data.Length == 0)
-            {
-                return null;
-            }
-            try
-            {
-                var image = new BitmapImage();
-                image.BeginInit();
-                image.CacheOption = BitmapCacheOption.OnLoad;
-                image.StreamSource = new MemoryStream(data);
-                image.EndInit();
-                image.Freeze();
-                return image;
-            }
-            catch (Exception)
-            {
-                return null;
-            }
+            // Shared client + disk cache + bounded concurrency; the old code
+            // created a WebClient per attachment.
+            return NetCache.Get(url, decodeWidth, MaxBytes);
         }
 
         private static void Deliver(string key, ImageSource image)
@@ -224,10 +137,11 @@ namespace Alvoxa
                 Waiting.Remove(key);
                 if (image == null)
                 {
-                    Failed.Add(key);
+                    FailedAt[key] = DateTime.UtcNow;
                 }
                 else
                 {
+                    FailedAt.Remove(key);
                     Ready[key] = image;
                 }
             }

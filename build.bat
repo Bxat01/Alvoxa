@@ -52,22 +52,24 @@ if "%MSBUILD%"=="" (
     echo   Install Visual Studio 2022 Build Tools with the ".NET desktop
     echo   build tools" workload, then run this again.
     echo.
-    pause
+    if not "%ALVOXA_QUIET%"=="1" pause
     exit /b 1
 )
 
 echo Building the Alvoxa desktop app...
-"%MSBUILD%" "%CSPROJ%" /p:Configuration=Release /p:CscToolPath="%CSCTOOL%" /p:WebView2PackagePath="%WEBVIEW_PACKAGE%" /nologo /v:m
+set "OUTPUT_PATH=bin\Release"
+if not "%ALVOXA_BUILD_OUTPUT%"=="" set "OUTPUT_PATH=%ALVOXA_BUILD_OUTPUT%"
+"%MSBUILD%" "%CSPROJ%" /p:Configuration=Release /p:OutputPath="%OUTPUT_PATH%" /p:CscToolPath="%CSCTOOL%" /p:WebView2PackagePath="%WEBVIEW_PACKAGE%" /nologo /v:m
 
 if errorlevel 1 (
     echo.
     echo   The build failed - the errors are right above.
     echo.
-    pause
+    if not "%ALVOXA_QUIET%"=="1" pause
     exit /b 1
 )
 
 echo.
-echo   Done: desktop\bin\Release\Alvoxa.exe
+echo   Done: %OUTPUT_PATH%\Alvoxa.exe
 echo.
 endlocal

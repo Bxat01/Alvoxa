@@ -84,13 +84,18 @@
                                        FontSize="12.5"
                                        TextTrimming="CharacterEllipsis"
                                        Foreground="{DynamicResource Text2}" />
-                            <TextBlock Text="{Binding Sub}"
+                            <TextBlock x:Name="SubLine"
+                                       Text="{Binding Sub}"
                                        Style="{StaticResource TCap}"
                                        FontSize="10.5"
                                        TextTrimming="CharacterEllipsis" />
                           </StackPanel>
                         </Border>
                         <DataTemplate.Triggers>
+                          <DataTrigger Binding="{Binding Here}" Value="True">
+                            <Setter TargetName="SubLine" Property="Foreground"
+                                    Value="{DynamicResource Ok}" />
+                          </DataTrigger>
                           <DataTrigger Binding="{Binding Selected}" Value="True">
                             <Setter TargetName="Row" Property="Background"
                                     Value="{DynamicResource Bg3}" />
@@ -111,6 +116,12 @@
                          MinHeight="30"
                          Margin="0,0,0,8"
                          Tag="Search a channel" />
+                <CheckBox x:Name="ShowHiddenBox"
+                          DockPanel.Dock="Top"
+                          Content="Show hidden channels"
+                          Margin="2,0,0,8"
+                          Checked="OnToggleHidden"
+                          Unchecked="OnToggleHidden" />
                 <ScrollViewer VerticalScrollBarVisibility="Auto"
                               HorizontalScrollBarVisibility="Disabled">
                   <ItemsControl x:Name="ChannelList">
@@ -298,17 +309,26 @@
               <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
               </Grid.ColumnDefinitions>
               <TextBox x:Name="EmojiBox"
                        Grid.Column="0"
                        MinHeight="34"
-                       MaxLength="64"
+                       MaxLength="400"
                        FontFamily="Segoe UI Emoji, Segoe UI"
                        Tag="&#x1F44D;" />
               <local:EmojiPicker x:Name="Emojis"
                                  Grid.Column="1"
                                  Margin="8,0,0,0"
                                  VerticalAlignment="Center" />
+              <Button Grid.Column="2"
+                      Content="Clear"
+                      Style="{StaticResource BtnFlat}"
+                      MinHeight="34"
+                      Margin="6,0,0,0"
+                      Padding="10,0"
+                      Click="OnClearEmoji"
+                      ToolTip="Clear every queued reaction" />
             </Grid>
 
             <TextBlock x:Name="WhereHint"

@@ -93,12 +93,14 @@ class CaptchaBroker:
         request = Challenge(uuid.uuid4().hex[:8], account, required)
         request.future = asyncio.get_running_loop().create_future()
 
-        # A second challenge for the same account means Discord asked for a
-        # fresh response. Retire the already submitted widget so the new one
-        # can be shown immediately.
+        # A new challenge for the same account means Discord wants a fresh
+        # answer; whatever was parked for that account is now dead.  This
+        # also covers the case where Discord rejected the previous answer:
+        # leaving the dead challenge in the queue would keep the window
+        # showing something that can no longer be solved while the engine
+        # waits on the new one.
         for previous in list(self.pending.values()):
-            if (previous.account_id == request.account_id
-                    and previous.status == "checking"):
+            if previous.account_id == request.account_id:
                 self._remove(previous.id)
 
         self.pending[request.id] = request
@@ -174,8 +176,11 @@ class CaptchaBroker:
                 "Discord accepted the response." if accepted
                 else "Discord did not accept the response.")
             self._changed()
-            if accepted:
-                LOOP.loop.call_later(3.0, self._remove, request.id)
+            # Either way the challenge is finished.  A rejection stays on
+            # screen for a moment so the wording can be read, then it makes
+            # room for the next challenge (Discord usually asks again).
+            LOOP.loop.call_later(3.0 if accepted else 6.0, self._remove,
+                                 request.id)
 
     def _remove(self, request_id: str) -> None:
         self.pending.pop(request_id, None)
@@ -185,7 +190,10 @@ class CaptchaBroker:
 
     # ------------------------------------------------------------------
     def status(self) -> dict:
-        first = self._order[0] if self._order else None
+        # Newest first: a challenge that just arrived is the one a person can
+        # still answer.  An older one is either waiting for Discord's verdict
+        # or already dead, and must not hide the live one.
+        first = self._order[-1] if self._order else None
         return {
             "pending": len(self.pending),
             "request": self.pending[first].state() if first else None,

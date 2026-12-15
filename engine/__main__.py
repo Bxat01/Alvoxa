@@ -37,7 +37,8 @@ def main(argv=None) -> int:
         config.ACCOUNTS_FILE = args.accounts
 
     log.info(f"{config.PROJECT_NAME} engine {config.PROJECT_VERSION} starting "
-             f"(python {sys.version.split()[0]})")
+             f"(python {sys.version.split()[0]}) from {config.DATA_DIR}")
+    log.info(f"accounts: {config.ACCOUNTS_FILE}")
 
     channel = Channel(sys.stdin, real_stdout or sys.stderr)
     engine = Engine()
