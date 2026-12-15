@@ -21,6 +21,13 @@ namespace Alvoxa
             }
 
             var expiryText = UiSettings.Get(ExpiresKey, "");
+            // An empty expiry means "forever": the user asked to stop being
+            // asked, and nothing should quietly expire that choice.
+            if (expiryText.Length == 0)
+            {
+                return layout;
+            }
+
             DateTime expiry;
             if (!DateTime.TryParse(
                     expiryText,
@@ -43,9 +50,16 @@ namespace Alvoxa
                 return null;
             }
 
+            var expiryText = UiSettings.Get(ExpiresKey, "");
+            if (expiryText.Length == 0)
+            {
+                // Saved forever.
+                return DateTime.MaxValue;
+            }
+
             DateTime expiry;
             if (!DateTime.TryParse(
-                    UiSettings.Get(ExpiresKey, ""),
+                    expiryText,
                     CultureInfo.InvariantCulture,
                     DateTimeStyles.RoundtripKind,
                     out expiry))
@@ -55,7 +69,9 @@ namespace Alvoxa
             return expiry.ToUniversalTime();
         }
 
-        public static void Remember(string layout)
+        /// <summary>Save the layout. ``days`` 0 (or less) means forever,
+        /// otherwise the choice is forgotten after that many days.</summary>
+        public static void Remember(string layout, int days)
         {
             if (layout != PerServer && layout != Combined)
             {
@@ -65,7 +81,15 @@ namespace Alvoxa
             UiSettings.Set(LayoutKey, layout);
             UiSettings.Set(
                 ExpiresKey,
-                DateTime.UtcNow.AddDays(7).ToString("o", CultureInfo.InvariantCulture));
+                days <= 0
+                    ? ""
+                    : DateTime.UtcNow.AddDays(days)
+                          .ToString("o", CultureInfo.InvariantCulture));
+        }
+
+        public static void Remember(string layout)
+        {
+            Remember(layout, 7);
         }
 
         public static void Clear()
