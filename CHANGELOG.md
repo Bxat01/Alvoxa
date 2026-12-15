@@ -1,84 +1,29 @@
-﻿# Changelog
+# Changelog
 
-Everything that changed from the **first version** of Alvoxa to the one in this
-repo today.
+All notable changes for **Alvoxa v0.0.5 (Beta)**.
 
-## v0.0.8
+## v0.0.5 (Beta)
 
-- Verify the engine handshake and its asset commands before connecting accounts,
-  report the engine executable path, and fail clearly if a packaged install is
-  missing its bundled engine. This prevents old or unrelated Python engines
-  from silently handling production requests.
-- Start the selected engine without an unnecessary 1.6-second startup delay.
-- Keep animated GIF emoji previews playing in Copy Me.
+### Added
+- **Mini Discord Replies:** Reply directly to a specific message in any channel with a reply preview banner and Discord `message_reference` support.
+- **Blueprint Routing & Logic Boxes:** Visual node-and-wire canvas with `Stay`, `Move once`, `Cycle`, `Spam`, and `Play & leave` modes, undo/redo, dry-run preview, and a route terminal.
+- **Music by Account:** Per-account audio playback (local files or `yt-dlp` links) with independent volume, boost, and loop controls.
+- **Copy Me & Paste Me:** Preview, download (with customizable folder trees and animated GIF previews), and upload/clone server emojis and stickers.
+- **Friends & DMs:** View friends, incoming/outgoing requests, bulk Add Me, presence updates, and Direct Messages.
 
-## v0.0.7
+### Fixed
+- **Voice & Small-Window UI:** Fixed `VoiceView`, `FriendsView`, `DmsView`, `ListenView`, `MusicPlayerView`, and `CopyMeView` layout clipping when the window is not maximized; enlarged `SettingsWindow` and added the `Bxat01/Alvoxa` GitHub link.
+- **Voice Listen & Encryption:** Reduced `Listen` load stalls by fixing DAVE peer probing (`int` user IDs + rate-limiting unknown SSRCs), caching transport ciphers (`aead_xchacha20_poly1305_rtpsize` / `aead_aes256_gcm_rtpsize`), and checking `discord.utils.MISSING` during voice handshake.
+- **Assets & Encoding:** Fixed animated GIF frame compositing, duplicate/reserved Windows filenames, UTF-8 engine pipe encoding, and `asset_limit` error handling.
 
-- Copy Me asks how to arrange downloads, can remember that choice for one week,
-  and lets the user clear it from Settings. Downloads now open the selected
-  save folder and show progress for every file.
-- Copy Me counts the whole selection (emojis and stickers, every server), has
-  one button that clears every selection, and numbers duplicate file names
-  instead of silently skipping one of them.
-- Clone and Paste Me treat "that file is already in the server" as skipped
-  rather than failed, and report Discord's own wording for real refusals and
-  asset limits.
-- **Captcha now follows a retry.** When Discord rejects an answer and asks
-  again, the new challenge replaces the dead one instead of the window staying
-  on something that can no longer be solved. reCAPTCHA and invisible challenges
-  are handled too, and the page is rendered on the origin Discord's site keys
-  expect.
-- Emoji and sticker previews request smaller Discord CDN images when possible,
-  keeping the full-size source URL for downloads. Animated emoji previews play
-  their GIF frames, and downloads retain the original animated GIF file.
-- Asset uploads recognize Administrator access and no longer block a real
-  upload when the engine cannot read the member's permission data.
-- In a channel the account cannot write to, the emoji chooser and upload button
-  are hidden with the composer, and the box says why it is quiet.
-- Dashboard quick access is grouped into Accounts & servers, Voice & chat, and
-  Assets.
-- Bump the packaged runtime version so installs cannot reuse the stale 0.0.6
-  engine that lacks recent asset commands.
+### Known Issues / In Development
+- **Follow Me:** Currently not working in v0.0.5; under investigation.
+- **Screen Share:** Removed from v0.0.5 for a future rework.
+- **Python Engine Speed:** Engine is currently Python-based; a Rust rewrite is planned for a future release.
 
-## v0.0.6
+---
 
-- **The production-only "accounts do not connect" bug is fixed.** The engine
-  wrote its JSON to the window using the Windows ANSI code page. A single
-  server name in Cyrillic or Arabic made that write fail, the entire state
-  event was thrown away, and the window looked empty even though the account
-  was online. The wire is now UTF-8 in both directions; a message that still
-  cannot be encoded is escaped rather than lost.
-- A failed write to the window is now written to `engine.log` instead of being
-  swallowed, so a silent drop can be diagnosed next time.
-- **Accounts look like people, not placeholders.** Once an account connects, the
-  list shows its real Discord username and avatar. The name you typed stays as a
-  second line, unless it was an automatic `Account 1` label.
-- **Copy Me** (new page): pick accounts, tick one server or all of them, and save
-  that server's custom emojis and stickers into
-  `Pictures\Alvoxa\Copy Me\<server>\Emojis` and `...\Stickers`. Files already
-  saved are skipped, so running it again is cheap.
-- **Stickers in Mini Discord.** Messages that carry a sticker now draw it like
-  any other picture instead of showing an empty message.
-- **Emoji that failed once are tried again.** A custom emoji that could not be
-  downloaded (usually because the network was not up yet) used to show
-  `:name:` until the app restarted. It is retried after a few minutes.
-- **Resizable Mini Discord channel list.** Drag the edge between the channel
-  list and the messages; it remembers its width between 170 and 460 pixels.
-- **Settings grew up.** A cache card shows how much emoji and sticker data is
-  on disk, with buttons to open or clear it, and a shortcut card lists the new
-  keys: `Ctrl+1…9` for the first nine pages, `Ctrl+0` for Copy Me, `Ctrl+,` for
-  Settings, and `Esc` to close it.
-- **The dashboard got quick access.** Join Server, Mini Discord, Voice and Copy
-  Me are one click from the front page, and the long warning text wraps instead
-  of running off the edge of the window.
-- Account rows put the typed label on the status line, so a long Discord name
-  can no longer run into the status pill in a narrow list.
-- **Broken characters fixed.** The Mini Discord hints and the changelog
-  contained double-encoded text (`â€¦`, `Â·`); they now read as `…` and `·`.
-- Version strings, installer names and the portable runtime folder all move to
-  `0.0.6`.
-
-## v0.0.5
+## v0.0.5 (Earlier Build)
 
 - Fix `"engine could not be started"`: the desktop app now launches the bundled
   `AlvoxaEngine.exe` first and only falls back to a system Python, so end users
