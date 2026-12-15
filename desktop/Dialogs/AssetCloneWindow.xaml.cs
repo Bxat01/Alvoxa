@@ -21,10 +21,10 @@ namespace Alvoxa
                                 IEnumerable<AssetItem> assets)
         {
             InitializeComponent();
-            _assets = assets.ToList();
-            _accounts = accounts.ToList();
+            _assets = (assets ?? Enumerable.Empty<AssetItem>()).ToList();
+            _accounts = (accounts ?? Enumerable.Empty<AccountState>()).ToList();
             AssetCountText.Text = _assets.Count + " selected item(s). Names are preserved.";
-            AccountBox.ItemsSource = _accounts
+            var choices = _accounts
                 .Select(account => new AccountChoice
                 {
                     Id = account.Id,
@@ -35,17 +35,27 @@ namespace Alvoxa
                     Guilds = account.Guilds
                 })
                 .ToList();
+            AccountBox.ItemsSource = choices;
             Targets.ItemsSource = _targets;
             Progress.Maximum = 1;
-            if (AccountBox.Items.Count > 0)
+            // Open on the account that was used last time: cloning the same
+            // library twice should not mean finding the same account twice.
+            var lastId = UiSettings.Get("clone_account", "");
+            var last = choices.FindIndex(choice => choice.Id == lastId);
+            if (choices.Count > 0)
             {
-                AccountBox.SelectedIndex = 0;
+                AccountBox.SelectedIndex = last >= 0 ? last : 0;
             }
         }
 
         private async void OnAccountChanged(object sender, SelectionChangedEventArgs e)
         {
-            await LoadTargets(AccountBox.SelectedItem as AccountChoice);
+            var chosen = AccountBox.SelectedItem as AccountChoice;
+            if (chosen != null)
+            {
+                UiSettings.Set("clone_account", chosen.Id);
+            }
+            await LoadTargets(chosen);
         }
 
         private async void OnRefreshTargets(object sender, RoutedEventArgs e)
@@ -116,7 +126,13 @@ namespace Alvoxa
                         Icon = Json.Get(item, "icon"),
                         CanEmoji = Json.GetFlag(item, "can_emoji"),
                         CanSticker = Json.GetFlag(item, "can_sticker"),
-                        PermissionsKnown = Json.GetFlag(item, "permissions_known", true)
+                        PermissionsKnown = Json.GetFlag(item, "permissions_known", true),
+                        EmojiUsed = Json.GetInt(item, "emoji_used"),
+                        EmojiLimit = Json.GetInt(item, "emoji_limit"),
+                        EmojiLeft = Json.GetInt(item, "emoji_left", -1),
+                        StickerUsed = Json.GetInt(item, "sticker_used"),
+                        StickerLimit = Json.GetInt(item, "sticker_limit"),
+                        StickerLeft = Json.GetInt(item, "sticker_left", -1)
                     });
                 }
             }
@@ -144,7 +160,9 @@ namespace Alvoxa
                     Id = guild.Id,
                     Name = guild.Name,
                     Icon = guild.Icon,
-                    PermissionsKnown = false
+                    PermissionsKnown = false,
+                    EmojiLeft = -1,
+                    StickerLeft = -1
                 });
             }
         }
@@ -172,9 +190,123 @@ namespace Alvoxa
 
             Errors.Items.Clear();
             _failedJobs.Clear();
-            var jobs = destinations.SelectMany(target => _assets.Select(asset =>
-                new CloneJob(account.Id, target, asset))).ToList();
+
+            // One account, several servers, and a different number of free
+            // slots in each.  Ask for the assets that fit instead of firing
+            // everything and letting Discord stop the run halfway.
+            var jobs = new List<CloneJob>();
+            var skippedServers = 0;
+            foreach (var target in destinations)
+            {
+                var chosen = new List<AssetItem>();
+                var emojis = _assets.Where(asset => asset.Kind != "sticker").ToList();
+                var stickers = _assets.Where(asset => asset.Kind == "sticker").ToList();
+
+                if (emojis.Count > 0)
+                {
+                    if (target.PermissionsKnown && !target.CanEmoji)
+                    {
+                        Errors.Items.Add(target.Name +
+                            ": this account cannot manage emojis there. Pick another account or server.");
+                        skippedServers++;
+                    }
+                    else
+                    {
+                        var picked = ChooseForSlots(target, "emoji", emojis,
+                                                    target.EmojiLeft);
+                        if (picked == null)
+                        {
+                            return;
+                        }
+                        chosen.AddRange(picked);
+                    }
+                }
+
+                if (stickers.Count > 0)
+                {
+                    if (target.PermissionsKnown && !target.CanSticker)
+                    {
+                        Errors.Items.Add(target.Name +
+                            ": this account cannot manage stickers there. Pick another account or server.");
+                        skippedServers++;
+                    }
+                    else
+                    {
+                        var picked = ChooseForSlots(target, "sticker", stickers,
+                                                    target.StickerLeft);
+                        if (picked == null)
+                        {
+                            return;
+                        }
+                        chosen.AddRange(picked);
+                    }
+                }
+
+                if (chosen.Count == 0)
+                {
+                    continue;
+                }
+                jobs.AddRange(chosen.Select(asset =>
+                    new CloneJob(account.Id, target, asset)));
+            }
+
+            if (jobs.Count == 0)
+            {
+                ProgressText.Text = skippedServers > 0
+                    ? "Nothing could be queued. Check the notes below, then pick another account or server."
+                    : "There is nothing to upload to the selected server(s).";
+                return;
+            }
             await UploadJobs(jobs, false);
+        }
+
+        /// <summary>
+        /// Return the assets that fit, or null when the user cancels the
+        /// whole run.  A server with zero free slots is skipped with a note
+        /// instead of opening a chooser that cannot succeed.
+        /// </summary>
+        private List<AssetItem> ChooseForSlots(AssetTargetRow target, string kind,
+                                               List<AssetItem> assets, int slotsLeft)
+        {
+            if (slotsLeft < 0 || assets.Count <= slotsLeft)
+            {
+                return assets;
+            }
+            if (slotsLeft == 0)
+            {
+                Errors.Items.Add(target.Name + ": no " +
+                    (kind == "sticker" ? "sticker" : "emoji") +
+                    " slots left; skipped this kind.");
+                return new List<AssetItem>();
+            }
+
+            var choices = assets.Select(asset => new SlotChoice
+            {
+                Name = asset.Name,
+                Kind = asset.Kind,
+                Payload = asset
+            }).ToList();
+            var dialog = new AssetSlotChooserWindow(
+                "Not enough " + (kind == "sticker" ? "sticker" : "emoji") + " slots",
+                target.Name + " has " + slotsLeft + " " +
+                (kind == "sticker" ? "sticker" : "emoji") +
+                " slot(s) left, but " + assets.Count +
+                " selected. Tick the ones to upload; the rest stay out.",
+                choices,
+                kind == "sticker" ? -1 : slotsLeft,
+                kind == "sticker" ? slotsLeft : -1)
+            {
+                Owner = this
+            };
+            if (dialog.ShowDialog() != true)
+            {
+                ProgressText.Text = "Cancelled. Nothing was uploaded.";
+                return null;
+            }
+            return dialog.SelectedChoices
+                .Select(choice => choice.Payload as AssetItem)
+                .Where(asset => asset != null)
+                .ToList();
         }
 
         private async void OnRetryFailed(object sender, RoutedEventArgs e)
@@ -198,12 +330,13 @@ namespace Alvoxa
             RetryButton.IsEnabled = false;
             Progress.Maximum = Math.Max(1, jobs.Count);
             Progress.Value = 0;
-            var blockedGuilds = new HashSet<string>();
+            var blockedTargets = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
             for (var index = 0; index < jobs.Count; index++)
             {
                 var job = jobs[index];
-                if (blockedGuilds.Contains(job.Target.Id))
+                var blockKey = job.Target.Id + ":" + job.Asset.Kind;
+                if (blockedTargets.Contains(blockKey))
                 {
                     Errors.Items.Add(job.Target.Name + " / " + job.Asset.Name +
                                      ": skipped because this server reached its asset limit.");
@@ -252,9 +385,10 @@ namespace Alvoxa
                         }
                         if (ex.Code == "asset_limit")
                         {
-                            blockedGuilds.Add(job.Target.Id);
+                            blockedTargets.Add(blockKey);
                             ProgressText.Text = job.Target.Name +
-                                " reached its asset limit; remaining uploads to it will be skipped.";
+                                " reached its " + job.Asset.Kind +
+                                " limit; remaining uploads of that kind to it will be skipped.";
                         }
                     }
                 }
@@ -279,10 +413,9 @@ namespace Alvoxa
                 ProgressText.Text = "Finished: " + uploaded + " uploaded, " +
                                     skipped + " already there, " +
                                     _failedJobs.Count + " failed.";
-                if (blockedGuilds.Count > 0)
+                if (blockedTargets.Count > 0)
                 {
-                    ProgressText.Text += " " + blockedGuilds.Count +
-                        " server(s) reached their asset limit; free a slot before retrying.";
+                    ProgressText.Text += " Some server asset limits were reached; free a slot before retrying.";
                 }
             }
         }
