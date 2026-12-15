@@ -8,10 +8,14 @@ never waits on the pipe.
 
 from __future__ import annotations
 
-from . import guilds, invites
+import math
+import os
+
+from . import guilds, invites, social, direct
 from .accounts import parse_id
 from .errors import EngineError
 from .log import info
+from .controller import LOOP
 
 
 # ----------------------------------------------------------------------
@@ -196,7 +200,8 @@ def cmd_channels_voice(engine, args: dict) -> dict:
     guild_id = parse_id(_str(args, "guild_id"))
     if not guild_id:
         raise EngineError("Pick a server first.", "bad_target")
-    return {"channels": guilds.voice_channels(engine.controller, guild_id)}
+    acc_id = parse_id(_str(args, "acc_id")) if args.get("acc_id") else ""
+    return {"channels": guilds.voice_channels(engine.controller, guild_id, acc_id)}
 
 
 def cmd_channels_search(engine, args: dict) -> dict:
@@ -245,7 +250,190 @@ def cmd_voice_move(engine, args: dict) -> dict:
     return {"message": "Moving…"}
 
 
+def cmd_voice_move_all(engine, args: dict) -> dict:
+    ids = _need_ids(args)
+    guild_id, channel_id = _target(args)
+    mute = None if args.get("mute") is None else _flag(args, "mute")
+    deaf = None if args.get("deaf") is None else _flag(args, "deaf")
+    engine.controller.mass_move(ids, guild_id, channel_id,
+                                _num(args, "delay", 0.8), mute, deaf)
+    return {"count": len(ids), "message": "Moving accounts…"}
+
+
+def cmd_voice_ghost(engine, args: dict) -> dict:
+    ids = _need_ids(args)
+    on = _flag(args, "on", True)
+    engine.controller.set_ghost(ids, on)
+    return {"count": len(ids), "ghost": on,
+            "message": ("Ghost mode on" if on else "Ghost mode off")}
+
+
 def cmd_voice_route(engine, args: dict) -> dict:
+    raw_plans = args.get("plans")
+    if raw_plans is not None:
+        if not isinstance(raw_plans, list) or not raw_plans:
+            raise EngineError("Add at least one account route first.",
+                              "no_selection")
+
+        plans = []
+        seen_accounts = set()
+        for raw in raw_plans:
+            if not isinstance(raw, dict):
+                raise EngineError("A route plan is malformed.", "bad_input")
+            acc_id = str(raw.get("id") or "")
+            mode = str(raw.get("mode") or "stay")
+            interval = _num(raw, "interval", 30.0)
+            repeat = int(_num(raw, "repeat", 1))
+            sound = str(raw.get("sound") or "")
+            music_path = str(raw.get("music_path") or "")
+            raw_steps = raw.get("steps")
+
+            if not acc_id or acc_id in seen_accounts:
+                raise EngineError("Each route must have one unique account.",
+                                  "bad_input")
+            seen_accounts.add(acc_id)
+            if mode not in ("stay", "normal", "sequence_once", "cycle", "spam",
+                            "play_then_leave"):
+                raise EngineError(
+                    "Choose Stay, Normal, Move once, Cycle, Spam join/leave, "
+                    "or Play then leave for each account.", "bad_route_mode")
+            if not math.isfinite(interval) or interval < 0.5 or interval > 3600:
+                raise EngineError(
+                    "Route intervals must be between 0.5 and 3600 seconds.",
+                    "bad_route_interval")
+            if repeat < 0 or repeat > 100000:
+                raise EngineError("Route repeat counts must be between 0 and 100000.",
+                                  "bad_route_repeat")
+            if mode == "normal" and raw_steps is None:
+                raw_steps = []
+            if not isinstance(raw_steps, list) or (not raw_steps and mode != "normal"):
+                raise EngineError("Each route needs at least one voice channel.",
+                                  "bad_input")
+            if len(raw_steps) > 32:
+                raise EngineError("A route can contain at most 32 channels.",
+                                  "route_too_long")
+            if mode in ("sequence_once", "cycle") and len(raw_steps) < 2:
+                raise EngineError("Move once and Cycle need at least two channels.",
+                                  "route_needs_multiple_channels")
+            if mode == "play_then_leave" and sound and not (
+                    os.path.isfile(sound) or
+                    sound.startswith(("http://", "https://"))):
+                raise EngineError(
+                    "The sound for 'Play then leave' no longer exists on disk.",
+                    "route_sound_missing")
+
+            account = engine.controller.find(acc_id)
+            worker = engine.controller.worker(acc_id)
+            if account is None:
+                raise EngineError("A planned account no longer exists.",
+                                  "account_not_found")
+            if not account.logged_in or worker is None:
+                raise EngineError(
+                    f"{account.name} is offline. Connect it before starting its route.",
+                    "account_offline")
+            if mode == "normal" and not raw_steps:
+                guild_id = str(getattr(account, "voice_guild_id", "") or "")
+                channel_id = str(getattr(account, "voice_channel_id", "") or "")
+                if not guild_id or not channel_id:
+                    raise EngineError(
+                        f"{account.name} must already be in a voice channel, "
+                        "or have a channel wire, before Normal / follow me can start.",
+                        "normal_route_needs_voice_target")
+                raw_steps = [{
+                    "guild_id": guild_id,
+                    "channel_id": channel_id,
+                    "channel_name": str(
+                        getattr(account, "voice_channel_name", "") or channel_id),
+                }]
+
+            steps = []
+            seen_targets = set()
+            for raw_step in raw_steps:
+                if not isinstance(raw_step, dict):
+                    raise EngineError("A route channel is malformed.", "bad_input")
+                guild_id = parse_id(str(raw_step.get("guild_id") or ""))
+                channel_id = parse_id(str(raw_step.get("channel_id") or ""))
+                if not guild_id or not channel_id:
+                    raise EngineError("A route channel needs a server and channel.",
+                                      "bad_target")
+                target = (guild_id, channel_id)
+                if target in seen_targets:
+                    raise EngineError("A route cannot repeat the same channel.",
+                                      "duplicate_route_step")
+                seen_targets.add(target)
+
+                if guild_id not in account.guilds:
+                    raise EngineError(
+                        f"{account.name} is not in the server for one of its route steps.",
+                        "account_not_in_server")
+                bot = worker.bot
+                try:
+                    guild = bot.get_guild(int(guild_id)) if bot is not None else None
+                    channel = guild.get_channel(int(channel_id)) if guild else None
+                except (TypeError, ValueError):
+                    channel = None
+                    guild = None
+                voice_ids = set()
+                if guild is not None:
+                    for attr in ("voice_channels", "stage_channels"):
+                        voice_ids.update(
+                            str(getattr(candidate, "id", ""))
+                            for candidate in (getattr(guild, attr, []) or []))
+                    for candidate in (getattr(guild, "channels", []) or []):
+                        kind = str(getattr(getattr(candidate, "type", ""), "name", ""))
+                        if kind in ("voice", "stage"):
+                            voice_ids.add(str(getattr(candidate, "id", "")))
+                # Be forgiving about a cold cache: a channel id that is simply
+                # not loaded yet is allowed through and the join reports the
+                # truth.  A channel we *do* know is not a voice/stage channel
+                # is rejected, and so is one that the loaded voice list does
+                # not contain.
+                kind = str(getattr(getattr(channel, "type", None), "name", "")).lower()
+                if channel is not None and kind:
+                    if kind not in ("voice", "stage"):
+                        raise EngineError(
+                            f"The selected destination is not a voice channel available to {account.name}.",
+                            "voice_channel_not_found")
+                elif channel is not None and voice_ids and channel_id not in voice_ids:
+                    raise EngineError(
+                        f"The selected destination is not a voice channel available to {account.name}.",
+                        "voice_channel_not_found")
+                steps.append((
+                    guild_id,
+                    channel_id,
+                    str(raw_step.get("channel_name") or
+                        getattr(channel, "name", "") or channel_id)))
+
+            plans.append({
+                "id": acc_id,
+                "mode": mode,
+                "interval": interval,
+                "repeat": repeat,
+                "sound": sound,
+                "steps": steps,
+                # A logic box on the blueprint may stagger the start, rotate
+                # the channel each account begins at, or give the account its
+                # own music once it is in a channel.
+                "offset": (0.0 if mode == "normal" else
+                           max(0.0, min(3600.0, _num(raw, "offset", 0.0)))),
+                "start_index": max(0, int(_num(raw, "start_index", 0))),
+                "music_path": (music_path
+                               if music_path and
+                               (music_path.startswith(("http://", "https://"))
+                                or os.path.isfile(music_path))
+                               else ""),
+                "music_volume": max(0.0, min(4.0, _num(raw, "music_volume", 1.0))),
+                "music_boost": max(0.0, min(6.0, _num(raw, "music_boost", 1.0))),
+                "music_loop": bool(raw.get("music_loop")),
+            })
+
+        count = engine.controller.dispatch_route_plans(plans)
+        info(f"starting {count} account route plan(s)")
+        return {
+            "count": count,
+            "message": f"Starting {count} account route plan(s)…",
+        }
+
     intents = []
     for item in args.get("intents") or []:
         acc_id = str(item.get("id") or item.get("account_id") or "")
@@ -261,6 +449,107 @@ def cmd_voice_route(engine, args: dict) -> dict:
     return {"count": count, "message": f"Dispatching {count} account(s)…"}
 
 
+def cmd_voice_route_stop(engine, args: dict) -> dict:
+    # Stop means "get out of voice" unless a caller explicitly says otherwise.
+    # Leaving the accounts sitting in the last channel made Stop look broken.
+    leave = args.get("leave")
+    leave = True if leave is None else bool(leave)
+    count = engine.controller.stop_route_plans(_ids(args) or None, leave)
+    return {
+        "count": count,
+        "message": ("Stopped " + str(count) + " route plan(s)" +
+                    (" and made them leave voice." if leave
+                     else "; accounts stay in their current channels.")),
+    }
+
+
+def cmd_follow_me_config(engine, args: dict) -> dict:
+    from .follow_me import load, public
+
+    if args.get("status"):
+        value = engine.controller.follow_me_status()
+        value["oauth_url"] = ""
+        bot_id = str(value.get("bot_id") or "")
+        if bot_id:
+            from urllib.parse import urlencode
+            value["oauth_url"] = "https://discord.com/oauth2/authorize?" + urlencode({
+                "client_id": bot_id,
+                "scope": "bot applications.commands",
+                "permissions": "17825832",
+            })
+        return value
+
+    creator_enabled = bool(args.get("creator_enabled"))
+    creator_channel_id = str(args.get("creator_channel_id") or "").strip()
+    creator_user_id = str(args.get("creator_user_id") or "").strip()
+    creator_user_ids = [value.strip() for value in creator_user_id.split(",")
+                        if value.strip()]
+    if creator_enabled:
+        settings = load()
+        if not (str(args.get("bot_token") or "").strip()
+                or settings.get("bot_token")):
+            raise EngineError("Save the authorized bot token first.",
+                              "follow_me_bot_not_configured")
+        if (not creator_channel_id.isdigit() or not creator_user_ids
+                or any(not value.isdigit() for value in creator_user_ids)):
+            raise EngineError(
+                "Creator routing needs a numeric voice channel ID and user ID(s).",
+                "bad_input")
+
+    value = engine.controller.configure_follow_me(
+        str(args.get("bot_id") or ""),
+        str(args.get("bot_token") or ""),
+        str(args.get("client_secret") or ""),
+        str(args.get("master_id") or ""),
+        bool(args.get("enabled")),
+        args.get("target_ids") or [],
+        creator_channel_id,
+        creator_user_id,
+        creator_enabled)
+    value["oauth_url"] = ""
+    bot_id = str(value.get("bot_id") or "")
+    if bot_id:
+        from urllib.parse import urlencode
+        value["oauth_url"] = "https://discord.com/oauth2/authorize?" + urlencode({
+            "client_id": bot_id,
+            "scope": "bot applications.commands",
+            "permissions": "17825832",
+        })
+    return value
+
+
+def cmd_follow_me_action(engine, args: dict) -> dict:
+    action = str(args.get("action") or "").strip().lower()
+    if action not in ("join", "leave", "mute", "unmute",
+                      "deaf", "undeaf", "copy"):
+        raise EngineError("Unknown Follow Me action.", "bad_follow_me_action")
+    LOOP.submit(engine.controller.follow_me_action(
+        action, str(args.get("master_id") or "")))
+    return {"message": "Follow Me action sent."}
+
+
+def cmd_follow_me_toggle(engine, args: dict) -> dict:
+    from .follow_me import load, public, save
+    settings = load()
+    enabled = not bool(settings.get("enabled", False))
+    save(
+        str(settings.get("bot_id") or ""),
+        str(settings.get("bot_token") or ""),
+        str(settings.get("client_secret") or ""),
+        str(settings.get("master_id") or ""),
+        enabled,
+        settings.get("target_ids") or [])
+    if enabled:
+        LOOP.submit(engine.controller.start_follow_me(
+            str(settings.get("master_id") or "")))
+    else:
+        LOOP.submit(engine.controller.stop_follow_me())
+    value = public()
+    value["enabled"] = enabled
+    value["running"] = enabled
+    return value
+
+
 # ----------------------------------------------------------------------
 # playback
 # ----------------------------------------------------------------------
@@ -273,8 +562,22 @@ def cmd_playback_play(engine, args: dict) -> dict:
                                 _num(args, "volume", 1.0),
                                 _num(args, "boost", 1.0),
                                 _flag(args, "loop"),
-                                _flag(args, "restart"))
+                                _flag(args, "restart"),
+                                _flag(args, "one_per_channel"))
     return {"message": "Playing."}
+
+
+def cmd_playback_playlist(engine, args: dict) -> dict:
+    url = _str(args, "url").strip()
+    if not url.startswith(("http://", "https://")):
+        raise EngineError("Paste a playlist link first.", "bad_input")
+    ids = _ids(args)
+    if not ids:
+        raise EngineError("Select at least one account.", "no_selection")
+    engine.controller.play_playlist(
+        ids, url, _flag(args, "loop"),
+        _num(args, "volume", 1.0), _num(args, "boost", 1.0))
+    return {"message": "Preparing playlist…"}
 
 
 def cmd_playback_stop(engine, args: dict) -> dict:
@@ -282,9 +585,23 @@ def cmd_playback_stop(engine, args: dict) -> dict:
     return {"message": "Stopped."}
 
 
+def cmd_playback_move(engine, args: dict) -> dict:
+    acc_id = _need_id(args)
+    engine.controller.move_playback(acc_id,
+                                    _str(args, "guild_id"),
+                                    _str(args, "channel_id"))
+    return {"message": "Moving the music to that account."}
+
+
 def cmd_playback_volume(engine, args: dict) -> dict:
     engine.controller.set_playback_volume(_num(args, "value", 1.0),
                                           _ids(args) or None)
+    return {}
+
+
+def cmd_playback_loop(engine, args: dict) -> dict:
+    engine.controller.set_playback_loop(_flag(args, "value"),
+                                        _ids(args) or None)
     return {}
 
 
@@ -295,8 +612,55 @@ def cmd_playback_boost(engine, args: dict) -> dict:
 
 
 def cmd_playback_seek(engine, args: dict) -> dict:
-    engine.controller.seek_relative(_num(args, "delta"),
-                                    _ids(args) or None)
+    if "position" in args:
+        engine.controller.seek_to(_num(args, "position"),
+                                  _ids(args) or None)
+    else:
+        engine.controller.seek_relative(_num(args, "delta"),
+                                        _ids(args) or None)
+    return {}
+
+
+def cmd_playback_tracks(engine, args: dict) -> dict:
+    """Per-account music: one file, volume, boost and loop per account."""
+    raw = args.get("tracks")
+    if not isinstance(raw, list) or not raw:
+        raise EngineError("Add at least one account track first.",
+                          "no_selection")
+    tracks = []
+    for item in raw:
+        if not isinstance(item, dict):
+            continue
+        # Account ids are opaque strings from accounts.json - they are not
+        # Discord snowflakes, so they must not be run through parse_id.
+        acc_id = str(item.get("id") or "").strip()
+        path = str(item.get("path") or "").strip()
+        if not acc_id or not path:
+            continue
+        if (not path.startswith(("http://", "https://"))
+                and not os.path.isfile(path)):
+            raise EngineError(
+                f"The music file for {acc_id} no longer exists on disk.",
+                "route_sound_missing")
+        tracks.append({
+            "id": acc_id,
+            "path": path,
+            "volume": max(0.0, float(item.get("volume", 1.0) or 1.0)),
+            "boost": max(0.0, float(item.get("boost", 1.0) or 1.0)),
+            "loop": bool(item.get("loop")),
+        })
+    if not tracks:
+        raise EngineError("No usable account track was given.", "bad_input")
+    count = engine.controller.play_tracks(tracks)
+    return {"count": count,
+            "message": f"Playing on {count} account(s)…"}
+
+
+def cmd_playback_trackLevel(engine, args: dict) -> dict:
+    acc_id = _need_id(args)
+    engine.controller.set_track_levels(acc_id,
+                                       _num(args, "volume", 1.0),
+                                       _num(args, "boost", 1.0))
     return {}
 
 
@@ -390,6 +754,91 @@ def cmd_guilds_asset_upload(engine, args: dict) -> dict:
 
 
 # ----------------------------------------------------------------------
+# friends and presence
+# ----------------------------------------------------------------------
+def cmd_friends_list(engine, args: dict) -> dict:
+    return {"friends": social.list_friends(engine.controller, _need_id(args))}
+
+
+def cmd_friends_add(engine, args: dict) -> dict:
+    return social.add_friend(engine.controller, _need_ids(args),
+                             _str(args, "user"))
+
+
+def cmd_friends_remove(engine, args: dict) -> dict:
+    return social.remove_friend(engine.controller, _need_id(args),
+                                _str(args, "user_id"))
+
+
+def cmd_friends_remove_all(engine, args: dict) -> dict:
+    ids = _ids(args)
+    if not ids:
+        raise EngineError("Tick at least one account first.", "no_selection")
+    return social.remove_friends(engine.controller, ids,
+                                 _str(args, "user_id"))
+
+
+def cmd_presence_set(engine, args: dict) -> dict:
+    return social.set_status(engine.controller, _need_ids(args),
+                             _str(args, "status"))
+
+
+# ----------------------------------------------------------------------
+# direct messages
+# ----------------------------------------------------------------------
+def cmd_dm_list(engine, args: dict) -> dict:
+    return {"dms": direct.list_dms(engine.controller, _need_id(args))}
+
+
+def cmd_dm_messages(engine, args: dict) -> dict:
+    return {"messages": direct.messages(engine.controller, _need_id(args),
+                                        _str(args, "channel_id"),
+                                        int(_num(args, "limit", 50)))}
+
+
+def cmd_dm_send(engine, args: dict) -> dict:
+    return direct.send(engine.controller, _need_id(args),
+                       _str(args, "channel_id"), _str(args, "text"))
+
+
+def cmd_dm_open(engine, args: dict) -> dict:
+    return direct.open_dm(engine.controller, _need_id(args),
+                          _str(args, "user_id"))
+
+
+def cmd_dm_upload(engine, args: dict) -> dict:
+    return direct.upload(engine.controller, _need_id(args),
+                         _str(args, "channel_id"), _str(args, "path"),
+                         _str(args, "text"))
+
+
+def cmd_dm_spam(engine, args: dict) -> dict:
+    targets = args.get("targets")
+    if targets is None:
+        targets = _str(args, "target")
+    if isinstance(targets, (str, int)):
+        targets = [targets]
+    tokens = []
+    for item in targets or []:
+        for part in str(item or "").replace(";", ",").split(","):
+            part = part.strip()
+            if part:
+                tokens.append(part)
+    return direct.start_spam_dm(
+        engine.controller, _need_ids(args), tokens,
+        _str(args, "text"), _num(args, "delay", 1.5),
+        int(_num(args, "repeat", 0)))
+
+
+def cmd_dm_spam_stop(engine, args: dict) -> dict:
+    return direct.stop_spam_dm(engine.controller)
+
+
+def cmd_dm_spam_status(engine, args: dict) -> dict:
+    return direct.spam_dm_status(engine.controller)
+
+
+# ----------------------------------------------------------------------
 # mini discord
 # ----------------------------------------------------------------------
 def cmd_chat_channels(engine, args: dict) -> dict:
@@ -422,6 +871,13 @@ def cmd_chat_emojis(engine, args: dict) -> dict:
                                          _str(args, "guild_id"))}
 
 
+def cmd_chat_members(engine, args: dict) -> dict:
+    return {"members": engine.chat.members(_need_id(args),
+                                           _str(args, "guild_id"),
+                                           _str(args, "query"),
+                                           int(_num(args, "limit", 10)))}
+
+
 def cmd_chat_watch(engine, args: dict) -> dict:
     return engine.chat.watch(_need_id(args),
                              _str(args, "guild_id"),
@@ -435,11 +891,12 @@ def cmd_chat_unwatch(engine, args: dict) -> dict:
 
 
 def cmd_chat_send(engine, args: dict) -> dict:
-    return engine.chat.send(_str(args, "text"))
+    return engine.chat.send(_str(args, "text"), _str(args, "reply_to"))
 
 
 def cmd_chat_upload(engine, args: dict) -> dict:
-    return engine.chat.upload(_str(args, "path"), _str(args, "text"))
+    return engine.chat.upload(
+        _str(args, "path"), _str(args, "text"), _str(args, "reply_to"))
 
 
 def cmd_chat_message(engine, args: dict) -> dict:
@@ -533,13 +990,39 @@ COMMANDS = {
     "voice.leave": cmd_voice_leave,
     "voice.state": cmd_voice_state,
     "voice.move": cmd_voice_move,
+    "voice.moveAll": cmd_voice_move_all,
+    "voice.ghost": cmd_voice_ghost,
     "voice.route": cmd_voice_route,
+    "voice.routeStop": cmd_voice_route_stop,
+    "followMe.config": cmd_follow_me_config,
+    "followMe.action": cmd_follow_me_action,
+    "followMe.toggle": cmd_follow_me_toggle,
 
     "playback.play": cmd_playback_play,
+    "playback.playlist": cmd_playback_playlist,
+    "playback.move": cmd_playback_move,
     "playback.stop": cmd_playback_stop,
     "playback.volume": cmd_playback_volume,
+    "playback.loop": cmd_playback_loop,
     "playback.boost": cmd_playback_boost,
     "playback.seek": cmd_playback_seek,
+    "playback.tracks": cmd_playback_tracks,
+    "playback.trackLevel": cmd_playback_trackLevel,
+
+    "friends.list": cmd_friends_list,
+    "friends.add": cmd_friends_add,
+    "friends.remove": cmd_friends_remove,
+    "friends.removeAll": cmd_friends_remove_all,
+    "presence.set": cmd_presence_set,
+
+    "dm.list": cmd_dm_list,
+    "dm.messages": cmd_dm_messages,
+    "dm.send": cmd_dm_send,
+    "dm.open": cmd_dm_open,
+    "dm.upload": cmd_dm_upload,
+    "dm.spam": cmd_dm_spam,
+    "dm.spamStop": cmd_dm_spam_stop,
+    "dm.spamStatus": cmd_dm_spam_status,
     "playback.status": cmd_playback_status,
 
     "listen.start": cmd_listen_start,
@@ -560,6 +1043,7 @@ COMMANDS = {
     "chat.channels": cmd_chat_channels,
     "chat.preview": cmd_chat_preview,
     "chat.emojis": cmd_chat_emojis,
+    "chat.members": cmd_chat_members,
     "chat.watch": cmd_chat_watch,
     "chat.unwatch": cmd_chat_unwatch,
     "chat.send": cmd_chat_send,
