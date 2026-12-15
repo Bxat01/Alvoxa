@@ -41,8 +41,58 @@ except Exception:  # pragma: no cover
     DAVEY_OK = False
 
 
-_TRANSPORT_MODES = ("aead_xchacha20_poly1305_rtpsize", "xsalsa20_poly1305",
-                    "xsalsa20_poly1305_suffix", "xsalsa20_poly1305_lite")
+try:
+    import nacl.secret as _nacl_secret
+    NACL_OK = True
+except Exception:  # pragma: no cover
+    _nacl_secret = None
+    NACL_OK = False
+
+try:
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM as _AESGCM
+    AESGCM_OK = True
+except Exception:  # pragma: no cover
+    _AESGCM = None
+    AESGCM_OK = False
+
+try:
+    from discord.utils import MISSING as _MISSING
+except Exception:  # pragma: no cover
+    _MISSING = None
+
+
+_TRANSPORT_MODES = ("aead_xchacha20_poly1305_rtpsize",
+                    "aead_aes256_gcm_rtpsize",
+                    "xsalsa20_poly1305",
+                    "xsalsa20_poly1305_suffix",
+                    "xsalsa20_poly1305_lite")
+
+_CIPHER_CACHE: Dict[tuple, object] = {}
+
+
+def _get_cipher(key: bytes, mode: str):
+    cache_key = (key, mode)
+    cached = _CIPHER_CACHE.get(cache_key)
+    if cached is not None:
+        return cached
+    if mode == "aead_aes256_gcm_rtpsize":
+        if not AESGCM_OK:
+            return None
+        cipher = _AESGCM(key)
+    elif mode == "aead_xchacha20_poly1305_rtpsize":
+        if not NACL_OK:
+            return None
+        cipher = _nacl_secret.Aead(key)
+    elif mode.startswith("xsalsa20_poly1305"):
+        if not NACL_OK:
+            return None
+        cipher = _nacl_secret.SecretBox(key)
+    else:
+        return None
+    if len(_CIPHER_CACHE) > 64:
+        _CIPHER_CACHE.clear()
+    _CIPHER_CACHE[cache_key] = cipher
+    return cipher
 
 
 def _decrypt_transport(key: bytes, mode: str, header: bytes,
@@ -53,23 +103,28 @@ def _decrypt_transport(key: bytes, mode: str, header: bytes,
     match (the AEAD tag makes a wrong guess fail deterministically, so the
     caller can safely try several candidates).
     """
-    import nacl.secret
+    cipher = _get_cipher(key, mode)
+    if cipher is None:
+        return b""
     try:
         if mode == "aead_xchacha20_poly1305_rtpsize":
             nonce = bytearray(24)
             nonce[:4] = body[-4:]
-            return nacl.secret.Aead(key).decrypt(body[:-4], header,
-                                                 bytes(nonce))
+            return cipher.decrypt(body[:-4], header, bytes(nonce))
+        if mode == "aead_aes256_gcm_rtpsize":
+            nonce = bytearray(12)
+            nonce[:4] = body[-4:]
+            return cipher.decrypt(bytes(nonce), body[:-4], header)
         if mode == "xsalsa20_poly1305":
             nonce = bytearray(24)
             nonce[:min(len(header), 24)] = header[:24]
-            return nacl.secret.SecretBox(key).decrypt(body, bytes(nonce))
+            return cipher.decrypt(body, bytes(nonce))
         if mode == "xsalsa20_poly1305_suffix":
-            return nacl.secret.SecretBox(key).decrypt(body[:-24], body[-24:])
+            return cipher.decrypt(body[:-24], body[-24:])
         if mode == "xsalsa20_poly1305_lite":
             nonce = bytearray(24)
             nonce[:4] = body[-4:]
-            return nacl.secret.SecretBox(key).decrypt(body[:-4], bytes(nonce))
+            return cipher.decrypt(body[:-4], bytes(nonce))
     except Exception:
         return b""
     return b""
@@ -241,19 +296,30 @@ class Speaker:
             self._inflight.append((hdr, buf))
 
     def close(self) -> None:
-        if self._winmm is None:
-            return
-        try:
-            self._winmm.waveOutReset(self._device)
-        except Exception:
-            pass
-        time.sleep(0.05)
-        try:
-            self._winmm.waveOutClose(self._device)
-        except Exception:
-            pass
-        self._winmm = None
-        self._device = None
+        with self._lock:
+            if self._winmm is None:
+                return
+            winmm = self._winmm
+            device = self._device
+            self._winmm = None
+            self._device = None
+            try:
+                winmm.waveOutReset(device)
+            except Exception:
+                pass
+            for hdr, _buf in self._inflight:
+                try:
+                    winmm.waveOutUnprepareHeader(
+                        device, ctypes.byref(hdr),
+                        ctypes.sizeof(_WAVEHDR))
+                except Exception:
+                    pass
+            self._inflight.clear()
+            self._free.clear()
+            try:
+                winmm.waveOutClose(device)
+            except Exception:
+                pass
 
 
 def _apply_gain(data: bytes, gain: float) -> bytes:
@@ -329,6 +395,7 @@ class VoiceListener:
         self._running = False
         self._lock = threading.Lock()
         self._ssrc_user: Dict[int, str] = {}
+        self._unknown_ssrc_probe: Dict[int, tuple] = {}
         self._decoders: Dict[int, object] = {}
         self._mix: "OrderedDict[int, dict]" = OrderedDict()
         self._ssrc_base: Dict[int, tuple] = {}
@@ -338,8 +405,12 @@ class VoiceListener:
         # same way Discord lights up whoever is talking.
         self._active: Dict[str, float] = {}
         self._t0: Optional[float] = None
-        self._delay_slots = 3           # ~60 ms jitter buffer
-        self._speaker = Speaker(buffers=8)
+        # Two slots (40 ms) is enough to absorb normal network jitter and is
+        # the difference between hearing someone now and hearing them after
+        # a noticeable lag.  Late frames are dropped rather than replayed.
+        self._delay_slots = 2
+        # Four queued waveOut buffers (80 ms) instead of eight (160 ms).
+        self._speaker = Speaker(buffers=4)
         self.speaker_ok = False
         self.speaker_error = ""
         self._peak = 0                  # recent audio level (0..32767)
@@ -350,6 +421,7 @@ class VoiceListener:
                        "decode_fail": 0, "muted": 0}
         self._last_err = ""
         self._last_pkt = 0.0            # wall clock of the last packet heard
+        self._rebinds = 0               # how many times the socket was swapped
         self._recorder = None           # WAV writer for "save what I hear"
         self._record_path = ""
         self._record_until = 0.0
@@ -373,15 +445,13 @@ class VoiceListener:
             # retry rather than spinning for the whole timeout
             print("[listen] no voice client")
             return False
-        try:
-            from discord.utils import MISSING as _MISSING
-        except Exception:  # pragma: no cover
-            _MISSING = None
         deadline = time.time() + max(0.0, timeout)
         while True:
             conn = getattr(self.vc, "_connection", None) or self.conn
             sock = getattr(conn, "socket", None) if conn is not None else None
-            if sock is not None and sock is not _MISSING:
+            skey = getattr(conn, "secret_key", None) if conn is not None else None
+            if (sock is not None and sock is not _MISSING
+                    and skey is not None and skey is not _MISSING and skey):
                 self.conn = conn
                 break
             if time.time() >= deadline:
@@ -430,6 +500,80 @@ class VoiceListener:
         print("[listen] started (decoding others' audio)")
         return True
 
+    def rebind(self, voice_client=None) -> bool:
+        """Point the listener at the voice client's *current* connection.
+
+        A Discord reconnect keeps the same VoiceClient but replaces
+        ``_connection``; the old socket then goes quiet without an error.
+        Swapping the socket listener in place keeps the speaker, jitter
+        buffer and recording alive, so listening resumes without the user
+        having to press anything.
+        """
+        if voice_client is not None:
+            self.vc = voice_client
+        if self.vc is None:
+            return False
+        conn = getattr(self.vc, "_connection", None)
+        if conn is None:
+            return False
+        sock = getattr(conn, "socket", None)
+        skey = getattr(conn, "secret_key", None)
+        if (sock is None or sock is _MISSING
+                or skey is None or skey is _MISSING or not skey):
+            return False
+        if conn is self.conn:
+            return True
+
+        old = self.conn
+        if old is not None:
+            try:
+                old.remove_socket_listener(self._bound_packet)
+            except Exception:
+                pass
+        try:
+            conn.add_socket_listener(self._bound_packet)
+        except Exception as exc:
+            self._last_err = f"rebind {type(exc).__name__}: {exc}"
+            return False
+
+        # The new connection has its own voice websocket; hook that too, or
+        # the SSRC -> user mapping never fills in and everyone sounds alike.
+        try:
+            ws = conn.ws
+            prev = getattr(ws, "_hook", None)
+
+            async def hook(sock_obj, msg, _prev=prev):
+                try:
+                    self._on_ws(msg)
+                except Exception:
+                    pass
+                if _prev is not None and _prev is not hook:
+                    try:
+                        await _prev(sock_obj, msg)
+                    except Exception:
+                        pass
+
+            ws._hook = hook
+            self._hook_prev = prev
+        except Exception as exc:
+            self._last_err = f"rebind hook {type(exc).__name__}: {exc}"
+
+        self.conn = conn
+        self._rebinds += 1
+        # SSRCs, decoders and timestamps belong to one connection.  Carrying
+        # them over would decode the new stream through stale keys.
+        with self._lock:
+            self._ssrc_user.clear()
+            self._unknown_ssrc_probe.clear()
+            self._decoders.clear()
+            self._ssrc_base.clear()
+            self._mix.clear()
+            self._active.clear()
+        self._t0 = None
+        self._last_pkt = 0.0
+        print(f"[listen] re-bound to a new voice connection (#{self._rebinds})")
+        return True
+
     def stop(self) -> None:
         self._running = False
         self.stop_record()
@@ -443,7 +587,7 @@ class VoiceListener:
             if self._hook_prev is not None:
                 ws._hook = self._hook_prev
             else:
-                ws._hook = type(ws)._hook.__get__(ws)
+                ws._hook = None
         except Exception:
             pass
         try:
@@ -486,6 +630,7 @@ class VoiceListener:
         out["last_err"] = self._last_err
         out["peak"] = self._peak
         out["idle"] = (time.time() - self._last_pkt) if self._last_pkt else -1.0
+        out["rebinds"] = self._rebinds
         out["recording"] = self._recorder is not None
         out["record_path"] = self._record_path
         out["record_error"] = self.record_error
@@ -623,27 +768,31 @@ class VoiceListener:
           The AEAD tag makes a wrong guess fail deterministically, so trying a
           handful is safe.
         """
-        key = bytes(getattr(conn, "secret_key", b"") or b"")
-        if not key or len(data) < 16:
+        key_raw = getattr(conn, "secret_key", None)
+        if not key_raw or key_raw is _MISSING or len(data) < 16:
             return b""
+        key = bytes(key_raw)
 
         cc = data[0] & 0x0F
         base = 12 + 4 * cc
         extended = bool(data[0] & 0x10) and len(data) >= base + 4
         ext_words = struct.unpack_from(">H", data, base + 2)[0] if extended else 0
 
-        cands = [base]
-        if extended:                          # RTP header extension present
-            cands.append(base + 4)            # body starts after ext preamble
-            cands.append(base + 4 + 4 * ext_words)
-
         mode = getattr(conn, "mode", None)
-        modes = [mode] + [m for m in _TRANSPORT_MODES if m != mode]
-        for hlen in cands:
-            if hlen < 12 or hlen >= len(data):
-                continue
-            header, body = data[:hlen], data[hlen:]
-            for m in modes:
+        modes = [m for m in ([mode] + [m for m in _TRANSPORT_MODES if m != mode]) if m]
+        if extended:                          # RTP header extension present
+            if mode and mode.endswith("_rtpsize"):
+                cands = [base + 4, base, base + 4 + 4 * ext_words]
+            else:
+                cands = [base, base + 4, base + 4 + 4 * ext_words]
+        else:
+            cands = [base]
+
+        for m in modes:
+            for hlen in cands:
+                if hlen < 12 or hlen >= len(data):
+                    continue
+                header, body = data[:hlen], data[hlen:]
                 out = _decrypt_transport(key, m, header, body)
                 if not out:
                     continue
@@ -689,9 +838,22 @@ class VoiceListener:
         cached = self._ssrc_user.get(ssrc)
         if cached is not None and cached not in order:
             order.append(cached)
-        for peer in self._dave_peers(session):
-            if str(peer) not in order:
-                order.append(str(peer))
+
+        if not order:
+            peers = tuple(self._dave_peers(session))
+            now = time.monotonic()
+            prev_ts, prev_peers = self._unknown_ssrc_probe.get(ssrc, (0.0, ()))
+            if now - prev_ts >= 0.25 or peers != prev_peers:
+                self._unknown_ssrc_probe[ssrc] = (now, peers)
+                for peer in peers:
+                    sp = str(peer)
+                    if sp not in order:
+                        order.append(sp)
+        else:
+            for peer in self._dave_peers(session):
+                sp = str(peer)
+                if sp not in order:
+                    order.append(sp)
 
         for cand in order:
             out, real = self._dave_try(session, cand, payload)
@@ -699,6 +861,7 @@ class VoiceListener:
                 continue
             if real:
                 self._ssrc_user[ssrc] = str(cand)
+                self._unknown_ssrc_probe.pop(ssrc, None)
                 return out, str(cand)
             return out, None               # not encrypted: pass plain opus on
         if uid is not None:
@@ -722,24 +885,19 @@ class VoiceListener:
         ``really_decrypted=False``.  A wrong user id raises instead, so the
         caller can move on to the next candidate.
         """
-        candidates = []
         try:
-            candidates.append(int(uid))
+            uid_int = int(uid)
         except Exception:
-            pass
-        if isinstance(uid, str):
-            candidates.append(uid)
-        for cand in candidates:
-            try:
-                out = session.decrypt(cand, davey.MediaType.audio, payload)
-            except Exception as exc:
-                if "UnencryptedWhenPassthroughDisabled" in str(exc):
-                    return payload, False  # not encrypted: use it as-is
-                continue
-            if not out:
-                continue
-            return out, out != payload
-        return None, False
+            return None, False
+        try:
+            out = session.decrypt(uid_int, davey.MediaType.audio, payload)
+        except Exception as exc:
+            if "UnencryptedWhenPassthroughDisabled" in str(exc):
+                return payload, False  # not encrypted: use it as-is
+            return None, False
+        if not out:
+            return None, False
+        return out, out != payload
 
     def _schedule(self, ssrc: int, rtp_ts: int) -> Optional[int]:
         """Map an RTP timestamp onto a wall-clock playback slot.
@@ -766,10 +924,28 @@ class VoiceListener:
                 self._ssrc_base[ssrc] = base
             slot = base[1] + (idx - base[0])
             min_slot = int((now - t0) / 0.02) - self._delay_slots
+            now_slot = int((now - t0) / 0.02)
+            if slot < min_slot - 50:
+                # The speaker was quiet for more than a second.  Their RTP
+                # clock kept running, so rebase to "now" instead of throwing
+                # the first sentence away as too late.
+                base = (idx, int((now - t0) / 0.02))
+                self._ssrc_base[ssrc] = base
+                slot = base[1]
+                min_slot = slot - self._delay_slots
+            elif slot > now_slot + 5:
+                # The timestamps jumped *forward* - a restarted stream, a
+                # reused ssrc, or a sender that buffered frames.  The old code
+                # clamped such a jump to five seconds in the future, and every
+                # later frame inherited that anchor, so live listen stayed
+                # seconds behind for the rest of the session.  Rebase to now;
+                # a real jump is a discontinuity, not something to replay
+                # late.
+                base = (idx, now_slot)
+                self._ssrc_base[ssrc] = base
+                slot = now_slot
         if slot < min_slot:
             return None                     # too late: never replay old audio
-        if slot > min_slot + 250:           # timestamp wrap/glitch: clamp
-            slot = min_slot + 250
         return slot
 
     def _mix_frame(self, slot: int, ssrc: int, pcm: bytes) -> None:
