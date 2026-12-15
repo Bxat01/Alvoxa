@@ -169,6 +169,9 @@ namespace Alvoxa
                 Ready.Clear();
                 FailedAt.Clear();
             }
+            // The shared decoded-picture cache holds the same emoji; clearing
+            // one without the other would make "clear" look like a no-op.
+            NetCache.ClearMemory();
         }
 
         private static bool RecentlyFailed(string key)        {
@@ -216,40 +219,13 @@ namespace Alvoxa
 
         private static ImageSource Download(string url)
         {
-            try
-            {
-                using (var client = new WebClient())
-                {
-                    client.Headers["User-Agent"] = "Alvoxa";
-                    return Decode(client.DownloadData(url));
-                }
-            }
-            catch (Exception)
-            {
-                return null;
-            }
-        }
-
-        private static ImageSource Decode(byte[] data)
-        {
-            if (data == null || data.Length == 0)
-            {
-                return null;
-            }
-            try
-            {
-                var image = new BitmapImage();
-                image.BeginInit();
-                image.CacheOption = BitmapCacheOption.OnLoad;
-                image.StreamSource = new MemoryStream(data);
-                image.EndInit();
-                image.Freeze();
-                return image;
-            }
-            catch (Exception)
-            {
-                return null;
-            }
+            // NetCache owns one keep-alive HttpClient, a bounded number of
+            // parallel downloads, a disk cache under %LOCALAPPDATA% and a
+            // decode at the size the emoji is drawn.  A channel with dozens of
+            // custom emoji used to open a fresh WebClient - and so a fresh TLS
+            // connection - for every single one, which is what made the picker
+            // crawl.
+            return NetCache.Get(url, 48);
         }
 
         private static void Deliver(string key, ImageSource image)
