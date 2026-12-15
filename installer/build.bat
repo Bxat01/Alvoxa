@@ -29,6 +29,8 @@ if not exist "%PY%" (
 echo Installing packaging and engine dependencies...
 "%PY%" -m pip install --disable-pip-version-check -r "%~dp0requirements-build.txt" -r "%ROOT%\requirements.txt"
 if errorlevel 1 exit /b 1
+"%PY%" -m pip install --disable-pip-version-check --no-deps "discord-native-voice==0.1.1"
+if errorlevel 1 exit /b 1
 
 if not exist "%BUILD%" mkdir "%BUILD%"
 if not exist "%BUILD%\engine" mkdir "%BUILD%\engine"
@@ -51,6 +53,8 @@ echo Bundling the Python engine...
     --paths "%ROOT%" ^
     --add-data "%ROOT%\engine;engine" ^
     --collect-all discord ^
+    --collect-all discord.ext.native_voice ^
+    --collect-all imageio_ffmpeg ^
     --collect-all davey ^
     --collect-all aiohttp ^
     --collect-all websockets ^
@@ -71,7 +75,7 @@ if errorlevel 1 exit /b 1
 echo Building the single-file portable launcher...
 "%MSBUILD%" "%~dp0portable\Alvoxa.Portable.csproj" /p:Configuration=Release /p:CscToolPath="%CSCTOOL%" /p:WebView2PackagePath="%WEBVIEW_PACKAGE%" /nologo /v:m
 if errorlevel 1 exit /b 1
-copy /y "%BUILD%\portable-build\Alvoxa-Portable.exe" "%DIST%\Alvoxa-Portable-v0.0.8.exe" >nul
+copy /y "%BUILD%\portable-build\Alvoxa-Portable.exe" "%DIST%\Alvoxa-Portable-v0.0.5.exe" >nul
 if errorlevel 1 exit /b 1
 
 set "ISCC="
@@ -101,8 +105,8 @@ popd
 if not "%ISCC_RESULT%"=="0" exit /b %ISCC_RESULT%
 
 echo.
-echo   Online installer:  installer\dist\Alvoxa-Setup-Online-v0.0.8.exe
-echo   Offline installer: installer\dist\Alvoxa-Setup-Offline-v0.0.8.exe
-echo   Full portable app: installer\dist\Alvoxa-Portable-v0.0.8.exe
+echo   Online installer:  installer\dist\Alvoxa-Setup-Online-v0.0.5.exe
+echo   Offline installer: installer\dist\Alvoxa-Setup-Offline-v0.0.5.exe
+echo   Full portable app: installer\dist\Alvoxa-Portable-v0.0.5.exe
 echo.
 endlocal
