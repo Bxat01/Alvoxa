@@ -79,16 +79,27 @@ namespace Alvoxa
             else if (File.Exists(bundledEngine2)) engineToUse = bundledEngine2;
             else if (File.Exists(bundledEngine3)) engineToUse = bundledEngine3;
 
-            var candidates = new System.Collections.Generic.List<string[]>();
+            var candidates = new System.Collections.Generic.List<EngineCandidate>();
             if (!string.IsNullOrEmpty(engineToUse))
             {
-                candidates.Add(new[] { engineToUse, "" });
+                candidates.Add(new EngineCandidate(engineToUse, "", ""));
             }
             else if (HasSourceEngine(workingDirectory) || HasSourceEngine(exeDir))
             {
-                candidates.Add(new[] { "py", "-3.13 -m engine" });
-                candidates.Add(new[] { "py", "-m engine" });
-                candidates.Add(new[] { "python", "-m engine" });
+                // Newer Python installs can take over the ``py`` default while
+                // the engine's packages live on an older one.  The explicit
+                // versions come first; a wrong interpreter exits during the
+                // grace check below and the next candidate is tried.
+                candidates.Add(new EngineCandidate("py", "-3.13", "-m engine"));
+                candidates.Add(new EngineCandidate("py", "-3.12", "-m engine"));
+                candidates.Add(new EngineCandidate("py", "-3.11", "-m engine"));
+                var venv = Path.Combine(workingDirectory, "installer", ".venv", "Scripts", "python.exe");
+                if (File.Exists(venv))
+                {
+                    candidates.Add(new EngineCandidate(venv, "", "-m engine"));
+                }
+                candidates.Add(new EngineCandidate("py", "", "-m engine"));
+                candidates.Add(new EngineCandidate("python", "", "-m engine"));
             }
             else
             {
@@ -101,36 +112,40 @@ namespace Alvoxa
             var last = "no python was found on this machine";
             foreach (var candidate in candidateArray)
             {
-                if (candidate[0].Length == 0)
+                if (candidate.File.Length == 0)
                 {
                     continue;
                 }
 
+                // A broken interpreter exits within a few hundred
+                // milliseconds; a healthy engine stays alive while it loads.
+                // The short grace below is what tells them apart, so a slow
+                // first ``import discord`` is never mistaken for a failure.
                 Process probe = null;
                 var adopted = false;
                 try
                 {
                     _startupText.Length = 0;
-                    probe = Build(candidate[0], candidate[1], workingDirectory);
+                    probe = Build(candidate.File, candidate.Arguments, workingDirectory);
                     probe.Start();
                     probe.BeginErrorReadLine();
-                    if (!probe.HasExited)
+
+                    if (!probe.WaitForExit(900))
                     {
                         lock (_gate)
                         {
                             _process = probe;
                             _owned = true;
                         }
-                        ExecutablePath = candidate[0];
+                        ExecutablePath = candidate.File;
                         adopted = true;
                         return true;
                     }
 
-                    probe.WaitForExit();
                     last = _startupText.ToString().Trim();
                     if (last.Length == 0)
                     {
-                        last = candidate[0] + " " + candidate[1] + " exited immediately";
+                        last = candidate.File + " " + candidate.Arguments + " exited immediately";
                     }
                 }
                 catch (Exception ex)
@@ -158,6 +173,30 @@ namespace Alvoxa
 
             StartupError = last;
             return false;
+        }
+
+        private sealed class EngineCandidate
+        {
+            public readonly string File;
+            public readonly string Launcher;
+            public readonly string Script;
+
+            public EngineCandidate(string file, string launcher, string script)
+            {
+                File = file;
+                Launcher = launcher;
+                Script = script;
+            }
+
+            public string Arguments
+            {
+                get
+                {
+                    return string.IsNullOrEmpty(Launcher)
+                        ? Script
+                        : Launcher + " " + Script;
+                }
+            }
         }
 
         private static bool HasSourceEngine(string root)
