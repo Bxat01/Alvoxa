@@ -1,5 +1,6 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:local="clr-namespace:Alvoxa">
 
   <!-- ==================================================================
        Every control style, in one place.
@@ -134,10 +135,34 @@
     <Setter Property="Foreground" Value="{DynamicResource DangerText}" />
   </Style>
 
+  <!-- start / go: green, so it never reads as the blue "primary" action -->
+  <Style x:Key="BtnOk" TargetType="Button" BasedOn="{StaticResource BtnBase}">
+    <Setter Property="Background" Value="{DynamicResource Ok}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Ok}" />
+    <Setter Property="Foreground" Value="{DynamicResource OnAcc}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+
   <Style x:Key="BtnFlat" TargetType="Button" BasedOn="{StaticResource BtnBase}">
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="BorderBrush" Value="Transparent" />
     <Setter Property="Foreground" Value="{DynamicResource Text3}" />
+  </Style>
+
+  <!-- Routing transport. Start is a soft sky blue; Stop is a muted,
+       slightly translucent red so it reads as "off" without shouting. -->
+  <Style x:Key="BtnStart" TargetType="Button" BasedOn="{StaticResource BtnBase}">
+    <Setter Property="Background" Value="#8CC4FF" />
+    <Setter Property="BorderBrush" Value="#A6D2FF" />
+    <Setter Property="Foreground" Value="#0A1B2E" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+
+  <Style x:Key="BtnStop" TargetType="Button" BasedOn="{StaticResource BtnBase}">
+    <Setter Property="Background" Value="#C25A63" />
+    <Setter Property="BorderBrush" Value="#D67B83" />
+    <Setter Property="Foreground" Value="#FFF4F4" />
+    <Setter Property="Opacity" Value="0.78" />
   </Style>
 
   <Style TargetType="Button" BasedOn="{StaticResource BtnBase}" />
@@ -256,6 +281,168 @@
   </Style>
 
   <!-- ==================================================================
+       ComboBox
+
+       The stock WPF template is a white Windows control, which turns every
+       picker in this dark window into a bright rectangle - and its popup
+       draws white text on a white list.  This is the same control in the
+       app's own colours: a dark face, a chevron, and a popup that matches
+       the cards behind it.
+       ================================================================== -->
+  <Style TargetType="ComboBoxItem">
+    <Setter Property="Foreground" Value="{DynamicResource Text}" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Padding" Value="9,6" />
+    <Setter Property="FontSize" Value="12.5" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="ComboBoxItem">
+          <Border x:Name="Bd"
+                  Background="{TemplateBinding Background}"
+                  CornerRadius="6"
+                  Margin="3,1"
+                  Padding="{TemplateBinding Padding}">
+            <Grid>
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+              </Grid.ColumnDefinitions>
+              <ContentPresenter Grid.Column="0"
+                                HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                VerticalAlignment="Center" />
+              <Path x:Name="Chosen"
+                    Grid.Column="1"
+                    Data="M0,4.6 L3.6,8.2 L10.6,0.8"
+                    Width="11" Height="9" Stretch="Uniform"
+                    Stroke="{DynamicResource Acc}"
+                    StrokeThickness="2.2"
+                    StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                    StrokeLineJoin="Round"
+                    Margin="12,0,2,0"
+                    VerticalAlignment="Center"
+                    Visibility="Collapsed" />
+            </Grid>
+          </Border>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsHighlighted" Value="True">
+              <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Bg3}" />
+            </Trigger>
+            <Trigger Property="IsSelected" Value="True">
+              <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Bg3}" />
+              <Setter Property="Foreground" Value="{DynamicResource Text}" />
+              <Setter TargetName="Chosen" Property="Visibility" Value="Visible" />
+            </Trigger>
+            <Trigger Property="IsEnabled" Value="False">
+              <Setter Property="Opacity" Value="0.45" />
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <Style TargetType="ComboBox">
+    <Setter Property="Foreground" Value="{DynamicResource Text}" />
+    <Setter Property="Background" Value="{DynamicResource Bg0}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Line2}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="Padding" Value="10,0,30,0" />
+    <Setter Property="MinHeight" Value="32" />
+    <Setter Property="FontSize" Value="12.5" />
+    <Setter Property="Cursor" Value="Hand" />
+    <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+    <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="ComboBox">
+          <Grid>
+            <Border x:Name="Bd"
+                    Background="{TemplateBinding Background}"
+                    BorderBrush="{TemplateBinding BorderBrush}"
+                    BorderThickness="{TemplateBinding BorderThickness}"
+                    CornerRadius="8">
+              <Grid>
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <ContentPresenter x:Name="Face"
+                                  Grid.Column="0"
+                                  Margin="{TemplateBinding Padding}"
+                                  VerticalAlignment="Center"
+                                  Content="{TemplateBinding SelectionBoxItem}"
+                                  ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
+                                  ContentTemplateSelector="{TemplateBinding ItemTemplateSelector}"
+                                  ContentStringFormat="{TemplateBinding SelectionBoxItemStringFormat}"
+                                  IsHitTestVisible="False" />
+                <TextBlock x:Name="Chevron"
+                           Grid.Column="1"
+                           Text="&#xE70D;"
+                           FontFamily="Segoe MDL2 Assets"
+                           FontSize="10"
+                           Foreground="{DynamicResource Text3}"
+                           Margin="0,0,11,0"
+                           VerticalAlignment="Center"
+                           IsHitTestVisible="False" />
+              </Grid>
+            </Border>
+
+            <!-- The whole face opens the list; the chevron is only a hint. -->
+            <ToggleButton x:Name="Toggle"
+                          Focusable="False"
+                          ClickMode="Press"
+                          Background="Transparent"
+                          BorderThickness="0"
+                          IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}">
+              <ToggleButton.Template>
+                <ControlTemplate TargetType="ToggleButton">
+                  <Border Background="Transparent" />
+                </ControlTemplate>
+              </ToggleButton.Template>
+            </ToggleButton>
+
+            <Popup x:Name="PART_Popup"
+                   IsOpen="{TemplateBinding IsDropDownOpen}"
+                   Placement="Bottom"
+                   AllowsTransparency="True"
+                   PopupAnimation="Fade"
+                   Focusable="False">
+              <Border Background="{DynamicResource Bg2}"
+                      BorderBrush="{DynamicResource Line2}"
+                      BorderThickness="1"
+                      CornerRadius="9"
+                      Margin="0,4,0,0"
+                      Padding="0,3"
+                      MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}"
+                      MaxHeight="{TemplateBinding MaxDropDownHeight}">
+                <ScrollViewer VerticalScrollBarVisibility="Auto"
+                              HorizontalScrollBarVisibility="Disabled">
+                  <ItemsPresenter />
+                </ScrollViewer>
+              </Border>
+            </Popup>
+          </Grid>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+              <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Acc2}" />
+              <Setter TargetName="Chevron" Property="Foreground" Value="{DynamicResource Text2}" />
+            </Trigger>
+            <Trigger Property="IsDropDownOpen" Value="True">
+              <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Acc}" />
+              <Setter TargetName="Chevron" Property="Foreground" Value="{DynamicResource Acc}" />
+            </Trigger>
+            <Trigger Property="IsEnabled" Value="False">
+              <Setter TargetName="Bd" Property="Opacity" Value="0.5" />
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <!-- ==================================================================
        CheckBox
        ================================================================== -->
   <Style x:Key="Check" TargetType="CheckBox">
@@ -268,15 +455,17 @@
         <ControlTemplate TargetType="CheckBox">
           <StackPanel Orientation="Horizontal" Background="Transparent"
                       HorizontalAlignment="Left" VerticalAlignment="Center">
-            <Border x:Name="Box" Width="17" Height="17" CornerRadius="5"
+            <Border x:Name="Box" Width="18" Height="18" CornerRadius="5"
                     Background="{DynamicResource Bg0}"
                     BorderBrush="{DynamicResource Line2}" BorderThickness="1"
                     VerticalAlignment="Center">
               <Path x:Name="Tick"
-                    Data="M3.4,8.4 L6.7,11.6 L13.4,4.4"
+                    Data="M0,4.6 L3.6,8.2 L10.6,0.8"
+                    Width="11" Height="9" Stretch="Uniform"
                     Stroke="{DynamicResource White}"
-                    StrokeThickness="2" Visibility="Hidden"
+                    StrokeThickness="2.2" Visibility="Hidden"
                     StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                    StrokeLineJoin="Round"
                     HorizontalAlignment="Center" VerticalAlignment="Center" />
             </Border>
             <ContentPresenter Margin="9,0,0,0" VerticalAlignment="Center"
@@ -302,6 +491,25 @@
 
   <Style TargetType="CheckBox" BasedOn="{StaticResource Check}" />
 
+  <Style TargetType="ScrollViewer">
+    <Setter Property="local:SmoothScroll.IsEnabled" Value="True" />
+  </Style>
+
+  <!-- The corner grip on a Routing card: a Thumb with no chrome of its own,
+       so the little triangle drawn behind it is all you see.  Keyed, so it
+       never touches scrollbar thumbs. -->
+  <Style x:Key="GripThumb" TargetType="Thumb">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Focusable" Value="False" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="Thumb">
+          <Border Background="Transparent" />
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
   <!-- ==================================================================
        ListBox - rows are built by the views, so the container only has
        to look like a card that lights up.
@@ -312,6 +520,11 @@
     <Setter Property="Padding" Value="0" />
     <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
     <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Auto" />
+    <!-- Pixel scrolling instead of item snapping: one wheel notch used to
+         jump a whole row (about five feet in a long list).  With content
+         scrolling off the wheel moves by pixels and SmoothScroll makes it
+         glide. -->
+    <Setter Property="ScrollViewer.CanContentScroll" Value="False" />
     <Setter Property="FocusVisualStyle" Value="{x:Null}" />
   </Style>
 
@@ -320,6 +533,9 @@
     <Setter Property="Padding" Value="10,9" />
     <Setter Property="Margin" Value="0,0,0,6" />
     <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+    <!-- Rows are grids with a star column; without this the row is only as
+         wide as its content and every name is cut down to "dee...". -->
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="ListBoxItem">
@@ -329,7 +545,8 @@
                   BorderThickness="1"
                   CornerRadius="10"
                   Padding="{TemplateBinding Padding}">
-            <ContentPresenter />
+            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                              VerticalAlignment="Center" />
           </Border>
           <ControlTemplate.Triggers>
             <Trigger Property="IsMouseOver" Value="True">
