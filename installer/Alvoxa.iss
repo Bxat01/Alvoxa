@@ -1,6 +1,6 @@
 #define ProductName "Alvoxa"
-#define ProductVersion "0.0.5"
-#define ProductVersionNumeric "0.0.5.0"
+#define ProductVersion "0.0.6"
+#define ProductVersionNumeric "0.0.6.0"
 #define PublisherName "Alvoxa"
 
 #ifdef Offline
@@ -38,7 +38,7 @@ WizardStyle=modern dark slate includetitlebar
 LicenseFile=..\LICENSE
 InfoBeforeFile=build\SECURITY.txt
 OutputDir=dist
-OutputBaseFilename=Alvoxa-Setup-{#BuildName}-v0.0.5
+OutputBaseFilename=Alvoxa-Setup-{#BuildName}-v0.0.6
 Compression=lzma2/normal
 SolidCompression=yes
 SetupLogging=yes
@@ -60,7 +60,7 @@ Name: "startmenuicon"; Description: "Create a Start menu shortcut"; GroupDescrip
 Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Additional shortcuts:"; Flags: unchecked
 
 [Files]
-Source: "dist\Alvoxa-Portable-v0.0.5.exe"; DestDir: "{app}"; DestName: "Alvoxa.exe"; Flags: ignoreversion
+Source: "dist\Alvoxa-Portable-v0.0.6.exe"; DestDir: "{app}"; DestName: "Alvoxa.exe"; Flags: ignoreversion
 #ifdef Offline
 #else
 Source: "build\prerequisites\MicrosoftEdgeWebview2Setup.exe"; DestDir: "{tmp}"; Flags: deleteafterinstall
