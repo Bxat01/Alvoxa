@@ -1,0 +1,87 @@
+<Window x:Class="Alvoxa.SongDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Add a song"
+        Width="540"
+        SizeToContent="Height"
+        MinHeight="300"
+        WindowStartupLocation="CenterOwner"
+        ShowInTaskbar="False"
+        ResizeMode="NoResize"
+        Background="{DynamicResource Bg0}"
+        Foreground="{DynamicResource Text}">
+  <Grid Margin="22,18,22,18">
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+    </Grid.RowDefinitions>
+
+    <StackPanel Grid.Row="0">
+      <TextBlock Text="Add a song"
+                 Style="{StaticResource TPage}"
+                 FontSize="22" />
+      <TextBlock Style="{StaticResource TCap}"
+                 TextWrapping="Wrap"
+                 Margin="0,6,0,0"
+                 Text="A link, a song title, or a file on this PC. A title searches for the track; a YouTube playlist link queues every item." />
+    </StackPanel>
+
+    <TextBox x:Name="SongBox"
+             Grid.Row="1"
+             MinHeight="38"
+             Margin="0,16,0,0"
+             Tag="https://… · a song title · C:\Music\track.mp3"
+             SpellCheck.IsEnabled="False" />
+
+    <StackPanel Grid.Row="2"
+                Orientation="Horizontal"
+                Margin="0,10,0,0">
+      <Button Content="Browse a file…"
+              Style="{StaticResource Btn}"
+              MinHeight="32"
+              Padding="12,0"
+              Click="OnBrowse" />
+      <Button Content="Paste from clipboard"
+              Style="{StaticResource BtnFlat}"
+              MinHeight="32"
+              Padding="12,0"
+              Margin="8,0,0,0"
+              Click="OnPaste" />
+    </StackPanel>
+
+    <Border Grid.Row="3"
+            Background="{DynamicResource Bg2}"
+            BorderBrush="{DynamicResource Line}"
+            BorderThickness="1"
+            CornerRadius="8"
+            Padding="10,8"
+            Margin="0,14,0,0">
+      <TextBlock Style="{StaticResource TCap}"
+                 TextWrapping="Wrap"
+                 Text="Spotify, YouTube, SoundCloud and Apple Music pages are downloaded once, so the accounts do not each fetch them. A direct .mp3/.ogg link is streamed as it is." />
+    </Border>
+
+    <StackPanel Grid.Row="4"
+                Orientation="Horizontal"
+                HorizontalAlignment="Right"
+                Margin="0,16,0,0">
+      <Button Content="Cancel"
+              Style="{StaticResource BtnFlat}"
+              MinHeight="34"
+              Padding="16,0"
+              IsCancel="True"
+              Click="OnCancel" />
+      <Button x:Name="AddButton"
+              Content="Add"
+              Style="{StaticResource BtnPrimary}"
+              MinHeight="34"
+              Padding="20,0"
+              Margin="8,0,0,0"
+              IsDefault="True"
+              Click="OnAdd" />
+    </StackPanel>
+  </Grid>
+</Window>
