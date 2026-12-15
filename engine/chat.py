@@ -87,6 +87,18 @@ def _emoji_markup(emoji) -> str:
     return "<{0}:{1}:{2}>".format(head, name, eid)
 
 
+def _reaction_tokens(text: str) -> List[str]:
+    """Split the reaction field into one emoji per token.
+
+    The window lets several reactions be queued at once; they are separated
+    by spaces or commas.  Custom emoji markup never contains either, so this
+    is safe even for ``<:name:123>``.
+    """
+    import re as _re
+    return [token for token in _re.split(r"[\s,]+", (text or "").strip())
+            if token]
+
+
 # How Discord's channel types read on screen.  Anything not listed keeps the
 # name Discord gave it.
 CHANNEL_TYPES = {
@@ -186,6 +198,22 @@ def _shape(account, message) -> dict:
                or getattr(author, "name", None)
                or author_id or "?")
     files = _attachments(message) + _stickers(message)
+    ref = getattr(message, "reference", None)
+    ref_id = str(getattr(ref, "message_id", "") or "") if ref is not None else ""
+    ref_msg = getattr(ref, "resolved", None) if ref is not None else None
+    if ref_msg is None:
+        ref_msg = getattr(message, "referenced_message", None)
+    ref_author_obj = getattr(ref_msg, "author", None) if ref_msg is not None else None
+    ref_author = ""
+    if ref_author_obj is not None:
+        ref_author = str(
+            getattr(ref_author_obj, "display_name", None)
+            or getattr(ref_author_obj, "name", None)
+            or getattr(ref_author_obj, "id", "")
+            or "")
+    ref_content = str(getattr(ref_msg, "content", "") or "") if ref_msg is not None else ""
+    if len(ref_content) > 120:
+        ref_content = ref_content[:117] + "..."
     return {
         "id": str(getattr(message, "id", "") or ""),
         "author_id": author_id,
@@ -196,12 +224,21 @@ def _shape(account, message) -> dict:
         "at": _stamp(message),
         "system": bool(getattr(message, "is_system", lambda: False)()),
         "edited": getattr(message, "edited_at", None) is not None,
+        "reply_to_id": ref_id,
+        "reply_author": ref_author,
+        "reply_content": ref_content,
         "attachments": len(files),
         "files": files,
         "reactions": [
             {
                 "emoji": _emoji_text(getattr(reaction, "emoji", "")),
                 "markup": _emoji_markup(getattr(reaction, "emoji", "")),
+                "emoji_id": str(getattr(getattr(reaction, "emoji", None),
+                                        "id", "") or ""),
+                "emoji_name": str(getattr(getattr(reaction, "emoji", None),
+                                          "name", "") or ""),
+                "animated": bool(getattr(getattr(reaction, "emoji", None),
+                                         "animated", False)),
                 "count": int(getattr(reaction, "count", 0) or 0),
                 "me": bool(getattr(reaction, "me", False)),
             }
@@ -489,14 +526,20 @@ class ChatManager:
                 "can_view": rights["view"],
                 "can_send": rights["send"],
                 "can_connect": rights["connect"],
-                "openable": kind in ("text", "announcement"),
+                "openable": kind in ("text", "announcement") or kind in VOICE_TYPES,
                 "joinable": kind in VOICE_TYPES,
             })
 
-        # Categories first (uncategorised at the very top), then Discord's own
-        # order inside each of them - exactly how the server is organised.
-        out.sort(key=lambda c: (c["category_position"], c["position"],
-                                c["name"].lower()))
+        # Discord's sidebar: uncategorised channels sit at the very top, then
+        # each category in its own position order, then the channels inside
+        # it in their position order.  Grouping on the id (not the name)
+        # keeps two categories that share a name from being merged.
+        out.sort(key=lambda c: (
+            0 if not c.get("category_id") else 1,
+            c.get("category_position", -1) if c.get("category_id") else 0,
+            c.get("position", 0),
+            c["name"].lower(),
+        ))
         return out
 
     def preview(self, acc_id: str, guild_id: str, channel_id: str,
@@ -525,8 +568,59 @@ class ChatManager:
         collected.reverse()
         return collected
 
+    def members(self, acc_id: str, guild_id: str, query: str = "",
+                limit: int = 10) -> List[dict]:
+        """People of a server, for the @ mention picker in the composer.
+
+        The local member cache of a big server only holds the people who have
+        spoken recently, so a search is asked of Discord itself; when that is
+        not possible the cache is filtered instead of answering "nobody".
+        """
+        if not acc_id or not guild_id:
+            raise EngineError("Pick an account and a server first.", "bad_input")
+        worker = self.controller.worker(acc_id)
+        bot = getattr(worker, "bot", None) if worker is not None else None
+        if bot is None:
+            raise EngineError("That account is not connected.", "offline")
+        try:
+            guild = bot.get_guild(int(guild_id))
+        except (TypeError, ValueError):
+            guild = None
+        if guild is None:
+            raise EngineError("That account is not in this server.", "not_found")
+
+        async def run():
+            needle = (query or "").strip().lower()
+            found = []
+            if needle:
+                try:
+                    found = list(await guild.query_members(
+                        query=needle, limit=max(1, min(int(limit), 25))))
+                except Exception:
+                    found = []
+            if not found:
+                base = list(getattr(guild, "members", []) or [])
+                found = [member for member in base
+                         if not needle
+                         or needle in str(getattr(member, "name", "")).lower()
+                         or needle in str(getattr(member, "display_name", "")
+                                          or "").lower()]
+            found = found[:max(1, min(int(limit), 25))]
+            rows = []
+            for member in found:
+                rows.append({
+                    "id": str(getattr(member, "id", "")),
+                    "name": str(getattr(member, "display_name", None)
+                                or getattr(member, "name", "") or ""),
+                    "tag": str(getattr(member, "name", "") or ""),
+                    "avatar": avatar_hash(member),
+                    "bot": bool(getattr(member, "bot", False)),
+                })
+            return rows
+
+        return LOOP.run(run(), 20.0)
+
     def emojis(self, acc_id: str, guild_id: str) -> List[dict]:
-        """Every custom emoji of a server, so the window can offer them."""
         if not acc_id or not guild_id:
             raise EngineError("Pick an account and a server first.", "bad_input")
         worker = self.controller.worker(acc_id)
@@ -558,31 +652,57 @@ class ChatManager:
     # ------------------------------------------------------------------
     # writing
     # ------------------------------------------------------------------
-    def send(self, text: str) -> dict:
+    def _make_reference(self, reply_to: str, channel_id: str):
+        rid = (reply_to or "").strip()
+        if not rid:
+            return None
+        try:
+            mid = int(rid)
+            cid = int(channel_id) if channel_id else None
+            return discord.MessageReference(
+                message_id=mid, channel_id=cid, fail_if_not_exists=False)
+        except Exception:
+            return None
+
+    def send(self, text: str, reply_to: str = "") -> dict:
         text = (text or "").strip()
         if not text:
             raise EngineError("Type something first.", "bad_input")
         self._require_channel()
-        LOOP.submit(self._send(text))
+        acc_id = self.acc_id
+        guild_id = self.guild_id
+        channel_id = self.channel_id
+        LOOP.submit(self._send(acc_id, guild_id, channel_id, text, reply_to or ""))
         return {"message": "Sent."}
 
-    async def _send(self, text: str) -> None:
-        worker = self.controller.worker(self.acc_id)
-        channel = self._channel(worker)
+    async def _send(self, acc_id: str, guild_id: str, channel_id: str,
+                    text: str, reply_to: str = "") -> None:
+        worker = self.controller.worker(acc_id)
+        channel = None
+        if worker is not None and worker.bot is not None and channel_id:
+            try:
+                channel = worker.bot.get_channel(int(channel_id))
+            except (TypeError, ValueError):
+                channel = None
         if channel is None:
             self.error = "That channel is not open any more."
             self._changed()
             return
         try:
-            message = await channel.send(text)
-            self._append(_shape(worker.acc, message))
-            self.error = ""
+            ref = self._make_reference(reply_to, channel_id)
+            if ref is not None:
+                message = await channel.send(text, reference=ref)
+            else:
+                message = await channel.send(text)
+            if self.channel_id == channel_id and self.guild_id == guild_id:
+                self._append(_shape(worker.acc, message))
+                self.error = ""
         except Exception as exc:
             self.error = f"Could not send: {exc}"
-            warn(f"chat send {self.channel_id}: {exc}")
+            warn(f"chat send {channel_id}: {exc}")
         self._changed()
 
-    def upload(self, path: str, text: str = "") -> dict:
+    def upload(self, path: str, text: str = "", reply_to: str = "") -> dict:
         """Send a file - a picture, a clip, anything - with an optional note."""
         target = (path or "").strip()
         if not target:
@@ -602,12 +722,22 @@ class ChatManager:
                 + _human(limit) + ".", "too_big")
 
         self.error = ""
-        LOOP.submit(self._upload(target, text or ""))
+        acc_id = self.acc_id
+        guild_id = self.guild_id
+        channel_id = self.channel_id
+        LOOP.submit(self._upload(
+            acc_id, guild_id, channel_id, target, text or "", reply_to or ""))
         return {"message": "Uploading " + os.path.basename(target) + "…"}
 
-    async def _upload(self, path: str, text: str) -> None:
-        worker = self.controller.worker(self.acc_id)
-        channel = self._channel(worker)
+    async def _upload(self, acc_id: str, guild_id: str, channel_id: str,
+                      path: str, text: str, reply_to: str = "") -> None:
+        worker = self.controller.worker(acc_id)
+        channel = None
+        if worker is not None and worker.bot is not None and channel_id:
+            try:
+                channel = worker.bot.get_channel(int(channel_id))
+            except (TypeError, ValueError):
+                channel = None
         if channel is None:
             self.error = "That channel is not open any more."
             self._changed()
@@ -624,12 +754,19 @@ class ChatManager:
             # loop's blocking path, where handing over a path would read it
             # there.
             file = discord.File(io.BytesIO(data), filename=os.path.basename(path))
-            message = await channel.send(content=(text.strip() or None), file=file)
-            self._append(_shape(worker.acc, message))
-            self.error = ""
+            ref = self._make_reference(reply_to, channel_id)
+            if ref is not None:
+                message = await channel.send(
+                    content=(text.strip() or None), file=file, reference=ref)
+            else:
+                message = await channel.send(
+                    content=(text.strip() or None), file=file)
+            if self.channel_id == channel_id and self.guild_id == guild_id:
+                self._append(_shape(worker.acc, message))
+                self.error = ""
         except Exception as exc:
             self.error = f"Could not upload: {_short(exc)}"
-            warn(f"chat upload {self.channel_id}: {exc}")
+            warn(f"chat upload {channel_id}: {exc}")
         self._changed()
 
     def edit(self, message_id: str, text: str) -> dict:
@@ -670,7 +807,9 @@ class ChatManager:
                 self.messages = [m for m in self.messages
                                  if m.get("id") != str(message_id)]
             elif what == "react":
-                await message.add_reaction(payload)
+                for token in _reaction_tokens(payload):
+                    await message.add_reaction(token)
+                    await asyncio.sleep(0.25)
             self.error = ""
         except Exception as exc:
             self.error = f"Could not {what} that message: {exc}"
@@ -726,7 +865,9 @@ class ChatManager:
                 if channel is None:
                     raise RuntimeError("this account cannot see that channel")
                 message = await channel.fetch_message(int(message_id))
-                await message.add_reaction(emoji)
+                for token in _reaction_tokens(emoji):
+                    await message.add_reaction(token)
+                    await asyncio.sleep(0.25)
                 account.error = ""
             except Exception as exc:
                 account.error = f"React: {_short(exc)}"
