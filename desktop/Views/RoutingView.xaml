@@ -1,149 +1,723 @@
 <UserControl x:Class="Alvoxa.RoutingView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:local="clr-namespace:Alvoxa">
-  <Grid Margin="28,24,28,24">
+             xmlns:local="clr-namespace:Alvoxa"
+             Focusable="True">
+  <UserControl.Resources>
+    <!-- The blueprint paper: a faint grid that makes alignment obvious. -->
+    <DrawingBrush x:Key="BlueprintGrid"
+                  TileMode="Tile"
+                  Viewport="0,0,24,24"
+                  ViewportUnits="Absolute">
+      <DrawingBrush.Drawing>
+        <DrawingGroup>
+          <GeometryDrawing Brush="{DynamicResource Bg0}">
+            <GeometryDrawing.Geometry>
+              <RectangleGeometry Rect="0,0,24,24" />
+            </GeometryDrawing.Geometry>
+          </GeometryDrawing>
+          <GeometryDrawing>
+            <GeometryDrawing.Geometry>
+              <GeometryGroup>
+                <LineGeometry StartPoint="0,0" EndPoint="24,0" />
+                <LineGeometry StartPoint="0,0" EndPoint="0,24" />
+              </GeometryGroup>
+            </GeometryDrawing.Geometry>
+            <GeometryDrawing.Pen>
+              <Pen Brush="{DynamicResource Line}" Thickness="0.5" />
+            </GeometryDrawing.Pen>
+          </GeometryDrawing>
+        </DrawingGroup>
+      </DrawingBrush.Drawing>
+    </DrawingBrush>
+  </UserControl.Resources>
+
+  <Grid x:Name="RootGrid" Margin="28,24,28,24">
     <Grid.RowDefinitions>
       <RowDefinition Height="Auto" />
-      <RowDefinition Height="1.15*" />
       <RowDefinition Height="Auto" />
       <RowDefinition Height="*" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
     </Grid.RowDefinitions>
 
-    <StackPanel Grid.Row="0">
-      <TextBlock Text="Routing" Style="{StaticResource TPage}" />
-      <TextBlock x:Name="Subtitle"
-                 Style="{StaticResource TBody}"
-                 Margin="0,7,0,0"
-                 TextWrapping="Wrap"
-                 Text="Put each account in its own voice channel. Tick the accounts first - the server list then says which of them are already in each server." />
-    </StackPanel>
-
-    <Grid Grid.Row="1" Margin="0,18,0,0">
-      <Grid.ColumnDefinitions>
-        <ColumnDefinition Width="*" />
-        <ColumnDefinition Width="*" />
-      </Grid.ColumnDefinitions>
-
-      <Border Grid.Column="0" Style="{StaticResource Card}" Margin="0,0,14,0">
-        <DockPanel LastChildFill="True">
-          <TextBlock DockPanel.Dock="Top"
-                     Text="Accounts to place"
-                     Style="{StaticResource TSection}"
-                     Margin="0,0,0,12" />
-          <local:AccountPicker x:Name="Picker" />
-        </DockPanel>
-      </Border>
-
-      <Border Grid.Column="1" Style="{StaticResource Card}">
-        <DockPanel LastChildFill="True">
-          <TextBlock DockPanel.Dock="Top"
-                     Text="Their destination"
-                     Style="{StaticResource TSection}"
-                     Margin="0,0,0,12" />
-          <local:ChannelPicker x:Name="Channels" />
-        </DockPanel>
-      </Border>
-    </Grid>
-
-    <!-- ==============================================================
-         The assignment bar
-         ============================================================== -->
-    <Grid Grid.Row="2" Margin="0,16,0,0">
+    <!-- Heading and the two buttons that actually move accounts. -->
+    <Grid x:Name="TopHeader" Grid.Row="0">
       <Grid.ColumnDefinitions>
         <ColumnDefinition Width="*" />
         <ColumnDefinition Width="Auto" />
       </Grid.ColumnDefinitions>
-
-      <TextBlock x:Name="AssignHint"
-                 Grid.Column="0"
-                 Style="{StaticResource TCap}"
-                 VerticalAlignment="Center"
-                 TextWrapping="Wrap"
-                 Text="Tick some accounts, pick a channel, then assign them to it." />
-
-      <StackPanel Grid.Column="1" Orientation="Horizontal">
-        <Button Content="Assign"
-                Style="{StaticResource BtnPrimary}"
+      <StackPanel Grid.Column="0">
+        <TextBlock Text="Routing" Style="{StaticResource TPage}" />
+        <TextBlock x:Name="Subtitle"
+                   Style="{StaticResource TBody}"
+                   Margin="0,7,0,0"
+                   TextWrapping="Wrap"
+                   Text="Blueprint: drag servers from the left and add account cards, wire an account to any number of channels, then give each account its logic." />
+      </StackPanel>
+      <StackPanel Grid.Column="1"
+                  Orientation="Horizontal"
+                  VerticalAlignment="Center">
+        <Border x:Name="RunBadge"
+                Style="{StaticResource Pill}"
+                Background="{DynamicResource Bg2}"
+                Margin="0,0,10,0"
+                VerticalAlignment="Center">
+          <StackPanel Orientation="Horizontal">
+            <Border x:Name="RunDot"
+                    Width="8" Height="8" CornerRadius="4"
+                    Background="{DynamicResource Text3}"
+                    VerticalAlignment="Center" />
+            <TextBlock x:Name="RunText"
+                       Text="idle"
+                       Style="{StaticResource TCap}"
+                       Margin="6,0,0,0"
+                       VerticalAlignment="Center" />
+          </StackPanel>
+        </Border>
+        <Button Content="&#x25A0;  Stop routes"
+                Style="{StaticResource BtnStop}"
+                MinHeight="36"
+                Padding="14,0"
+                Click="OnStopRoutes"
+                ToolTip="Stop every route and make those accounts leave voice" />
+        <Button Content="&#x25B6;  Start routes"
+                Style="{StaticResource BtnStart}"
+                MinHeight="36"
                 Padding="18,0"
-                MinHeight="36"
-                Click="OnAssign" />
-        <Button Content="Clear list"
-                Style="{StaticResource Btn}"
                 Margin="8,0,0,0"
-                MinHeight="36"
-                Click="OnClearAll" />
+                Click="OnStartRoutes"
+                ToolTip="Run every wired account with the logic on its card" />
       </StackPanel>
     </Grid>
 
-    <!-- ==============================================================
-         What has been planned
-         ============================================================== -->
-    <Border Grid.Row="3" Style="{StaticResource Card}" Margin="0,14,0,0">
-      <DockPanel LastChildFill="True">
-        <Grid DockPanel.Dock="Top" Margin="0,0,0,12">
+    <!-- Toolbar: the palette, the canvas helpers and the terminal. -->
+    <Border x:Name="ToolbarPanel" Grid.Row="1" Style="{StaticResource Card}" Padding="12" Margin="0,14,0,0">
+      <Grid>
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto" />
+          <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="Auto" />
+          <ColumnDefinition Width="Auto" />
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+
+        <Button x:Name="AddSpeakersButton"
+                Grid.Row="0" Grid.Column="0"
+                Content="Add accounts…"
+                Style="{StaticResource Btn}"
+                MinHeight="32"
+                Padding="12,0"
+                Click="OnPickAccounts"
+                ToolTip="Tick accounts in the popup, then put them on the canvas (or drag a card already on it)" />
+        <Button Grid.Row="0" Grid.Column="1"
+                Content="Add server"
+                Style="{StaticResource Btn}"
+                MinHeight="32"
+                Padding="12,0"
+                Margin="8,0,0,0"
+                Click="OnAddServer"
+                ToolTip="Add the picked server (or drag one across)" />
+        <ComboBox x:Name="ServerPick"
+                  Grid.Row="0" Grid.Column="2"
+                  Width="300"
+                  Height="32"
+                  Margin="8,0,0,0"
+                  HorizontalAlignment="Left"
+                  DisplayMemberPath="Name"
+                  ToolTip="Pick a server, then Add server" />
+
+        <StackPanel Grid.Row="0" Grid.Column="3"
+                    Orientation="Horizontal"
+                    HorizontalAlignment="Right"
+                    VerticalAlignment="Center"
+                    Margin="12,0,0,0">
+          <Button x:Name="MapMenuButton"
+                  Content="Map &#x25BE;"
+                  Style="{StaticResource BtnFlat}"
+                  MinHeight="30"
+                  Padding="12,0"
+                  Click="OnMapMenu"
+                  ToolTip="Save, save as, import or browse your routing history">
+            <Button.ContextMenu>
+              <ContextMenu>
+                <MenuItem Header="Save" InputGestureText="Ctrl+S"
+                          Click="OnSaveRoute" />
+                <MenuItem Header="Save as…" InputGestureText="Ctrl+Shift+S"
+                          Click="OnSaveRouteAs" />
+                <MenuItem Header="Import a map…"
+                          Click="OnImportRoute" />
+                <Separator />
+                <MenuItem Header="My history…"
+                          Click="OnRouteHistory" />
+                <Separator />
+                <MenuItem Header="Autosave every 8 seconds is on"
+                          IsEnabled="False" />
+              </ContextMenu>
+            </Button.ContextMenu>
+          </Button>
+          <Button Content="Big editor"
+                  Style="{StaticResource BtnFlat}"
+                  MinHeight="30"
+                  Padding="12,0"
+                  Margin="6,0,0,0"
+                  Click="OnOpenBigEditor"
+                  ToolTip="Open the blueprint in its own large window" />
+          <Button x:Name="MapOnlyButton"
+                  Content="Map only"
+                  Style="{StaticResource BtnFlat}"
+                  MinHeight="30"
+                  Padding="12,0"
+                  Margin="6,0,0,0"
+                  Click="OnToggleMapOnly"
+                  ToolTip="Hide everything except the map (Esc comes back)" />
+          <Button Content="Preview"
+                  Style="{StaticResource BtnFlat}"
+                  MinHeight="30"
+                  Padding="12,0"
+                  Click="OnTogglePreview"
+                  ToolTip="See a replica of every server and how the route will run" />
+          <Button Content="Terminal"
+                  Style="{StaticResource BtnFlat}"
+                  MinHeight="30"
+                  Padding="12,0"
+                  Margin="6,0,0,0"
+                  Click="OnToggleTerminal"
+                  ToolTip="Open the route terminal (commands and live events)" />
+        </StackPanel>
+
+        <!-- Canvas helpers get their own line so nothing is ever clipped on
+             a narrow window (the old single row pushed the checkbox under
+             the server picker). -->
+        <StackPanel Grid.Row="1" Grid.ColumnSpan="4"
+                    Orientation="Horizontal"
+                    HorizontalAlignment="Right"
+                    VerticalAlignment="Center"
+                    Margin="0,8,0,0">
+          <CheckBox x:Name="SnapBox"
+                    Content="Snap to grid"
+                    IsChecked="True"
+                    VerticalAlignment="Center"
+                    Margin="0,0,14,0" />
+          <CheckBox x:Name="SnapWiresBox"
+                    Content="Snap wires"
+                    IsChecked="True"
+                    VerticalAlignment="Center"
+                    Margin="0,0,14,0"
+                    ToolTip="While you drag a wire, pull its end onto a nearby channel in dot" />
+          <Button Content="Add logic box"
+                  Style="{StaticResource BtnFlat}"
+                  MinHeight="30"
+                  Padding="10,0"
+                  Margin="0,0,14,0"
+                  Click="OnAddLogic"
+                  ToolTip="A third-party rule: start together, random start, stagger, or play per-account music" />
+          <Button x:Name="UndoButton"
+                  Content="&#x21B6; Undo"
+                  Style="{StaticResource BtnFlat}"
+                  MinHeight="30"
+                  Padding="10,0"
+                  IsEnabled="False"
+                  Click="OnUndo"
+                  ToolTip="Undo the last change (Ctrl+Z)" />
+          <Button x:Name="RedoButton"
+                  Content="&#x21B7; Redo"
+                  Style="{StaticResource BtnFlat}"
+                  MinHeight="30"
+                  Padding="10,0"
+                  Margin="6,0,14,0"
+                  IsEnabled="False"
+                  Click="OnRedo"
+                  ToolTip="Redo (Ctrl+Shift+Z)" />
+          <Button Content="Select all"
+                  Style="{StaticResource BtnFlat}"
+                  MinHeight="30"
+                  Padding="10,0"
+                  Click="OnSelectAll" />
+          <Button Content="Delete selected"
+                  Style="{StaticResource BtnFlat}"
+                  MinHeight="30"
+                  Padding="10,0"
+                  Margin="6,0,0,0"
+                  Click="OnDeleteSelected" />
+          <Button Content="Clear wires"
+                  Style="{StaticResource BtnFlat}"
+                  MinHeight="30"
+                  Padding="10,0"
+                  Margin="6,0,0,0"
+                  Click="OnClearWires" />
+          <Button Content="Tidy"
+                  Style="{StaticResource BtnFlat}"
+                  MinHeight="30"
+                  Padding="10,0"
+                  Margin="6,0,0,0"
+                  Click="OnTidy" />
+          <Button Content="Refresh wires"
+                  Style="{StaticResource BtnFlat}"
+                  MinHeight="30"
+                  Padding="10,0"
+                  Margin="6,0,0,0"
+                  Click="OnRefreshWires"
+                  ToolTip="Redraw every wire after a card moved or a channel list changed" />
+        </StackPanel>
+      </Grid>
+    </Border>
+
+    <!-- Left: the server palette. Right: the canvas. Accounts go on the
+         canvas through the "Add accounts…" popup so they never appear twice. -->
+    <Grid x:Name="BoardGrid" Grid.Row="2" Margin="0,14,0,0">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition x:Name="SideColumn" Width="288" />
+        <ColumnDefinition x:Name="SideGap" Width="14" />
+        <ColumnDefinition Width="*" />
+      </Grid.ColumnDefinitions>
+
+      <Border x:Name="SidePanel" Grid.Column="0" Style="{StaticResource Card}" Padding="12">
+        <Grid>
+          <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+          </Grid.RowDefinitions>
+
+          <TextBlock Grid.Row="0"
+                     Text="Servers"
+                     Style="{StaticResource TSection}"
+                     Margin="0,0,0,4" />
+          <TextBlock Grid.Row="1"
+                     Text="Drag a server onto the canvas, or double-click one."
+                     Style="{StaticResource TCap}"
+                     Margin="0,0,0,8"
+                     TextWrapping="Wrap" />
+          <ListBox x:Name="ServerList"
+                   Grid.Row="2"
+                   Background="Transparent"
+                   BorderThickness="0"
+                   MouseDoubleClick="OnServerDoubleClick">
+            <ListBox.ItemTemplate>
+              <DataTemplate>
+                <Grid Margin="0,3">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                  </Grid.ColumnDefinitions>
+                  <Border Grid.Column="0"
+                          Width="28" Height="28"
+                          CornerRadius="8"
+                          Margin="0,0,9,0"
+                          Background="{Binding Avatar}">
+                    <Grid>
+                      <TextBlock Text="{Binding Initial}"
+                                 FontSize="10.5"
+                                 FontWeight="SemiBold"
+                                 Foreground="{Binding InitialInk}"
+                                 HorizontalAlignment="Center"
+                                 VerticalAlignment="Center" />
+                      <local:AvatarImage UserId="{Binding Id}"
+                                         Hash="{Binding Icon}"
+                                         Guild="True"
+                                         Round="False" />
+                    </Grid>
+                  </Border>
+                  <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding Name}"
+                               Style="{StaticResource TRow}"
+                               TextTrimming="CharacterEllipsis" />
+                    <TextBlock Text="{Binding Sub}"
+                               Style="{StaticResource TCap}"
+                               TextTrimming="CharacterEllipsis"
+                               Margin="0,2,0,0" />
+                  </StackPanel>
+                </Grid>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+        </Grid>
+      </Border>
+
+      <Border Grid.Column="2"
+              Style="{StaticResource Card}"
+              Padding="0"
+              ClipToBounds="True">
+        <Grid x:Name="Viewport"
+              Background="{StaticResource BlueprintGrid}"
+              ClipToBounds="True"
+              AllowDrop="True"
+              Focusable="True"
+              MouseWheel="OnViewportWheel"
+              MouseDown="OnViewportMouseDown"
+              MouseMove="OnViewportMouseMove"
+              MouseUp="OnViewportMouseUp">
+
+          <!-- Everything on the board lives here; zoom and pan are a
+               RenderTransform, so the canvas itself never changes size. -->
+          <Canvas x:Name="Board"
+                  Width="1600"
+                  Height="1100"
+                  Background="Transparent">
+            <Canvas.RenderTransform>
+              <TransformGroup>
+                <ScaleTransform x:Name="BoardScale" ScaleX="1" ScaleY="1" />
+                <TranslateTransform x:Name="BoardPan" X="0" Y="0" />
+              </TransformGroup>
+            </Canvas.RenderTransform>
+
+            <Canvas x:Name="WireLayer"
+                    Width="1600"
+                    Height="1100"
+                    IsHitTestVisible="True" />
+            <!-- A logic box is connected by membership, not by a channel wire;
+                 these faint dashed lines say which speakers it rules. -->
+            <Canvas x:Name="LinkLayer"
+                    Width="1600"
+                    Height="1100"
+                    IsHitTestVisible="False" />
+            <Canvas x:Name="NodeLayer"
+                    Width="1600"
+                    Height="1100" />
+            <Canvas x:Name="OverlayLayer"
+                    Width="1600"
+                    Height="1100"
+                    IsHitTestVisible="False" />
+          </Canvas>
+
+          <!-- Zoom, in the corner, so it never moves with the board. -->
+          <Border HorizontalAlignment="Right"
+                  VerticalAlignment="Bottom"
+                  Margin="0,0,14,14"
+                  Background="{DynamicResource Bg2}"
+                  BorderBrush="{DynamicResource Line2}"
+                  BorderThickness="1"
+                  CornerRadius="9"
+                  Padding="4">
+            <StackPanel Orientation="Horizontal">
+              <Button Content="&#xE71F;"
+                      FontFamily="Segoe MDL2 Assets"
+                      Style="{StaticResource BtnFlat}"
+                      Width="30" Height="30" Padding="0"
+                      Click="OnZoomOut"
+                      ToolTip="Zoom out" />
+              <TextBlock x:Name="ZoomText"
+                         Text="100%"
+                         Style="{StaticResource TCap}"
+                         Width="46"
+                         TextAlignment="Center"
+                         VerticalAlignment="Center" />
+              <Button Content="&#xE8A3;"
+                      FontFamily="Segoe MDL2 Assets"
+                      Style="{StaticResource BtnFlat}"
+                      Width="30" Height="30" Padding="0"
+                      Click="OnZoomIn"
+                      ToolTip="Zoom in" />
+              <Button Content="Fit"
+                      Style="{StaticResource BtnFlat}"
+                      Height="30" Padding="10,0"
+                      Margin="4,0,0,0"
+                      Click="OnFit"
+                      ToolTip="Fit every card in view" />
+              <Button x:Name="ExitMapOnlyButton"
+                      Content="Exit map only"
+                      Style="{StaticResource BtnFlat}"
+                      Height="30" Padding="10,0"
+                      Margin="4,0,0,0"
+                      Visibility="Collapsed"
+                      Click="OnToggleMapOnly"
+                      ToolTip="Bring the rest of the page back (Esc)" />
+            </StackPanel>
+          </Border>
+
+          <!-- Docs: what the logic does, what the terminal accepts. -->
+          <Border x:Name="DocsPanel"
+                  Width="340"
+                  HorizontalAlignment="Right"
+                  VerticalAlignment="Stretch"
+                  Margin="0,10,10,64"
+                  Background="{DynamicResource Bg1}"
+                  BorderBrush="{DynamicResource Line2}"
+                  BorderThickness="1"
+                  CornerRadius="12"
+                  Visibility="Collapsed">
+            <DockPanel LastChildFill="True" Margin="14">
+              <Grid DockPanel.Dock="Top" Margin="0,0,0,8">
+                <TextBlock Text="How routing works"
+                           Style="{StaticResource TSection}" />
+                <Button Content="Close"
+                        HorizontalAlignment="Right"
+                        Style="{StaticResource BtnFlat}"
+                        Height="24" Padding="8,0"
+                        Click="OnToggleDocs" />
+              </Grid>
+              <ScrollViewer VerticalScrollBarVisibility="Auto">
+                <StackPanel>
+                  <TextBlock Style="{StaticResource TSection}" Margin="0,0,0,4" Text="Quick start" />
+                  <TextBlock Style="{StaticResource TCap}" TextWrapping="Wrap"
+                             Text="1. Drag a server onto the canvas, then add account cards.&#10;2. Connect an account's out dot to a channel's in dot, or open Terminal and run: link all&#10;3. Choose a mode on each account card, then press Start routes (or run: start).&#10;Adding wires only builds the map; it does not make accounts join. Use stop to stop routes and leave voice." />
+                  <TextBlock Style="{StaticResource TSection}" Margin="0,12,0,4" Text="Route modes" />
+                  <TextBlock Style="{StaticResource TCap}" TextWrapping="Wrap"
+                             Text="Modes use the numbered wires on that account card. Stay in the first channel joins wire 1 and waits there. Normal joins the first wired channel once, then follows the last channel Discord moves the account to if it needs to reconnect. Move once visits each wire once, then stops. Cycle repeats the wires in order. Spam join / leave visits each wire with automatic pacing; Repeat 0 means forever. Play a sound, then leave plays the selected sound at each channel, then leaves." />
+                  <TextBlock Style="{StaticResource TSection}" Margin="0,12,0,4" Text="Terminal commands" />
+                  <TextBlock Style="{StaticResource TCap}" TextWrapping="Wrap"
+                             Text="Wires: link all | link &lt;speaker&gt; &lt;#channel&gt; | connect &lt;#channel&gt; | unlink all&#10;Run now: join &lt;speaker&gt; &lt;#channel&gt; | leave all | start | stop&#10;Inspect: list | channels | help&#10;Bulk settings: logic all &lt;mode&gt; | logic server &lt;name&gt; &lt;mode&gt; | interval all 6 | repeat &lt;speaker&gt; 0&#10;Selection and view: select all | delete selected | clear selection | zoom 1.5 | fit&#10;clear empties the terminal log; it does not clear the map.&#10;Use Tab in the command box to choose a speaker or channel name. Press Up/Down to recall commands. Use help to print this list in the terminal." />
+                  <TextBlock Style="{StaticResource TSection}" Margin="0,12,0,4" Text="Mouse and keyboard" />
+                  <TextBlock Style="{StaticResource TCap}" TextWrapping="Wrap"
+                             Text="Drag an account's out dot to a channel's in dot to add a wire. Drag a card onto a channel to connect it; drop it on a server to connect every joinable channel. Alt + drag, Space + drag, or middle-button drag pans the map. Wheel zooms; Fit frames the board. Ctrl + click adds a card to the selection; Delete removes selected cards. Shift + click wires to select several; Delete removes them together. Right-click a wire to reshape it; Ctrl + click a wire adds a bend. Ctrl+Z / Ctrl+Y undo/redo." />
+                  <TextBlock Style="{StaticResource TSection}" Margin="0,12,0,4" Text="Logic boxes" />
+                  <TextBlock Style="{StaticResource TCap}" TextWrapping="Wrap"
+                             Text="Add a logic box and drop account cards on it to make them members. Start together launches members together; Random start point randomizes each member's starting channel; Stagger the start spaces out their launches. Play per-account music uses each member's track from the Music page." />
+                </StackPanel>
+              </ScrollViewer>
+            </DockPanel>
+          </Border>
+
+          <!-- A dry-run replica of the servers: the route drawn as Discord
+               would show it, so it is obvious who joins where and when. -->
+          <Border x:Name="PreviewPanel"
+                  Width="340"
+                  HorizontalAlignment="Right"
+                  VerticalAlignment="Stretch"
+                  Margin="0,10,10,64"
+                  Background="{DynamicResource Bg1}"
+                  BorderBrush="{DynamicResource Line2}"
+                  BorderThickness="1"
+                  CornerRadius="12"
+                  Visibility="Collapsed">
+            <DockPanel LastChildFill="True" Margin="14">
+              <Grid DockPanel.Dock="Top" Margin="0,0,0,8">
+                <TextBlock Text="Route preview"
+                           Style="{StaticResource TSection}" />
+                <Button Content="Close"
+                        HorizontalAlignment="Right"
+                        Style="{StaticResource BtnFlat}"
+                        Height="24" Padding="8,0"
+                        Click="OnTogglePreview" />
+              </Grid>
+              <StackPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+                <TextBlock x:Name="PreviewHint"
+                           Style="{StaticResource TCap}"
+                           TextWrapping="Wrap"
+                           Text="A dry run: nothing joins Discord until you press Start routes." />
+                <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                  <Button Content="Play preview"
+                          Style="{StaticResource BtnFlat}"
+                          Height="28" Padding="11,0"
+                          Click="OnPlayPreview" />
+                  <Button Content="Stop"
+                          Style="{StaticResource BtnFlat}"
+                          Height="28" Padding="11,0"
+                          Margin="6,0,0,0"
+                          Click="OnStopPreview" />
+                  <Button Content="Open Voice"
+                          Style="{StaticResource BtnFlat}"
+                          Height="28" Padding="11,0"
+                          Margin="6,0,0,0"
+                          Click="OnOpenVoice" />
+                </StackPanel>
+              </StackPanel>
+              <ScrollViewer VerticalScrollBarVisibility="Auto">
+                <StackPanel x:Name="PreviewList" />
+              </ScrollViewer>
+            </DockPanel>
+          </Border>
+        </Grid>
+      </Border>
+    </Grid>
+
+    <!-- The terminal: commands, and what Discord actually answered. -->
+    <Border x:Name="TerminalPanel"
+            Grid.Row="3"
+            Style="{StaticResource Card}"
+            Padding="0"
+            Margin="0,12,0,0"
+            Visibility="Collapsed">
+      <Grid>
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto" />
+          <RowDefinition Height="150" />
+          <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <Grid Grid.Row="0" Margin="12,8,10,6">
+          <StackPanel Orientation="Horizontal">
+            <TextBlock Text="ROUTE TERMINAL"
+                       Style="{StaticResource TCap}"
+                       FontWeight="SemiBold"
+                       VerticalAlignment="Center" />
+            <TextBlock x:Name="TerminalStatus"
+                       Style="{StaticResource TCap}"
+                       Margin="10,0,0,0"
+                       VerticalAlignment="Center"
+                       Text="type help for commands" />
+          </StackPanel>
+          <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+            <Button Content="Link all"
+                    Style="{StaticResource BtnFlat}"
+                    Height="26" Padding="9,0"
+                    Click="OnLinkAll"
+                    ToolTip="Wire every speaker to every channel it can join" />
+            <Button Content="Unlink all"
+                    Style="{StaticResource BtnFlat}"
+                    Height="26" Padding="9,0"
+                    Margin="5,0,0,0"
+                    Click="OnUnlinkAll" />
+            <Button Content="Leave all"
+                    Style="{StaticResource BtnFlat}"
+                    Height="26" Padding="9,0"
+                    Margin="5,0,0,0"
+                    Click="OnLeaveAll" />
+            <Button Content="Docs"
+                    Style="{StaticResource BtnFlat}"
+                    Height="26" Padding="9,0"
+                    Margin="5,0,0,0"
+                    Click="OnToggleDocs" />
+            <Button Content="Clear"
+                    Style="{StaticResource BtnFlat}"
+                    Height="26" Padding="9,0"
+                    Margin="5,0,0,0"
+                    Click="OnClearTerminal" />
+            <Button Content="Hide"
+                    Style="{StaticResource BtnFlat}"
+                    Height="26" Padding="9,0"
+                    Margin="5,0,0,0"
+                    Click="OnToggleTerminal" />
+          </StackPanel>
+        </Grid>
+
+        <Border Grid.Row="1"
+                Background="{DynamicResource Bg0}"
+                BorderBrush="{DynamicResource Line}"
+                BorderThickness="1"
+                CornerRadius="8"
+                Margin="12,0">
+          <RichTextBox x:Name="TerminalLog"
+                       IsReadOnly="True"
+                       BorderThickness="0"
+                       Background="Transparent"
+                       Foreground="{DynamicResource Text2}"
+                       FontFamily="Consolas"
+                       FontSize="11.5"
+                       Padding="8,6"
+                       VerticalScrollBarVisibility="Auto"
+                       HorizontalScrollBarVisibility="Disabled" />
+        </Border>
+
+        <Grid Grid.Row="2" Margin="12,8,12,10">
           <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto" />
             <ColumnDefinition Width="*" />
             <ColumnDefinition Width="Auto" />
           </Grid.ColumnDefinitions>
-          <TextBlock Grid.Column="0" Text="Planned moves" Style="{StaticResource TSection}" />
-          <Button Grid.Column="1"
-                  Content="Dispatch all"
-                  Style="{StaticResource BtnPrimary}"
-                  Padding="18,0"
-                  MinHeight="34"
-                  Click="OnDispatch" />
+          <TextBlock Grid.Column="0"
+                     Text="&gt;"
+                     FontFamily="Consolas"
+                     Foreground="{DynamicResource Acc}"
+                     VerticalAlignment="Center"
+                     Margin="2,0,8,0" />
+          <TextBox x:Name="TerminalInput"
+                   Grid.Column="1"
+                   MinHeight="30"
+                   FontFamily="Consolas"
+                   FontSize="12"
+                   Tag="type a command — help"
+                   KeyDown="OnTerminalKey" />
+          <Button Grid.Column="2"
+                  Content="Run"
+                  Style="{StaticResource Btn}"
+                  MinHeight="30" Padding="14,0"
+                  Margin="8,0,0,0"
+                  Click="OnTerminalRun" />
+
+          <!-- What Tab offers: the real speakers, then the real channels of
+               the servers on the board, so the terminal never asks anyone to
+               remember a channel name. -->
+          <Popup x:Name="TerminalSuggest"
+                 PlacementTarget="{Binding ElementName=TerminalInput}"
+                 Placement="Top"
+                 StaysOpen="True"
+                 AllowsTransparency="True"
+                 IsOpen="False">
+            <Border Background="{DynamicResource Bg1}"
+                    BorderBrush="{DynamicResource Line2}"
+                    BorderThickness="1"
+                    CornerRadius="10"
+                    Padding="4"
+                    MaxHeight="260"
+                    MinWidth="260">
+              <ListBox x:Name="TerminalSuggestList"
+                       Background="Transparent"
+                       BorderThickness="0"
+                       MaxHeight="250"
+                       MouseLeftButtonUp="OnSuggestPick" />
+            </Border>
+          </Popup>
         </Grid>
-
-        <TextBlock x:Name="EmptyHint"
-                   DockPanel.Dock="Top"
-                   Style="{StaticResource TCap}"
-                   Margin="0,0,0,10"
-                   Text="Nothing planned yet. Assign an account to a channel and it turns up here." />
-
-        <ListBox x:Name="Routes" Background="Transparent" BorderThickness="0">
-          <ListBox.ItemTemplate>
-            <DataTemplate>
-              <Grid Margin="0,4">
-                <Grid.ColumnDefinitions>
-                  <ColumnDefinition Width="Auto" />
-                  <ColumnDefinition Width="220" />
-                  <ColumnDefinition Width="Auto" />
-                  <ColumnDefinition Width="*" />
-                  <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
-                <Border Grid.Column="0"
-                        Width="26" Height="26"
-                        CornerRadius="13"
-                        Margin="0,0,10,0"
-                        VerticalAlignment="Center"
-                        Background="{Binding Avatar}">
-                  <TextBlock Text="{Binding Initial}"
-                             FontSize="11"
-                             FontWeight="SemiBold"
-                             HorizontalAlignment="Center"
-                             VerticalAlignment="Center"
-                             Foreground="{Binding InitialInk}" />
-                </Border>
-                <TextBlock Grid.Column="1" Text="{Binding Name}" Style="{StaticResource TRow}" VerticalAlignment="Center" />
-                <TextBlock Grid.Column="2" Text="→" Margin="10,0" Foreground="{DynamicResource Text3}" VerticalAlignment="Center" />
-                <TextBlock Grid.Column="3"
-                           Text="{Binding Target}"
-                           Foreground="{Binding TargetBrush}"
-                           VerticalAlignment="Center"
-                           TextTrimming="CharacterEllipsis" />
-                <Button Grid.Column="4"
-                        Content="Clear"
-                        Style="{StaticResource BtnFlat}"
-                        Padding="10,4"
-                        VerticalAlignment="Center"
-                        Click="OnClearRow"
-                        Tag="{Binding}" />
-              </Grid>
-            </DataTemplate>
-          </ListBox.ItemTemplate>
-        </ListBox>
-      </DockPanel>
+      </Grid>
     </Border>
+
+    <!-- The one line that says what the next click will do. -->
+    <Border x:Name="FooterPanel"
+            Grid.Row="4"
+            Background="{DynamicResource Bg1}"
+            BorderBrush="{DynamicResource Line}"
+            BorderThickness="1"
+            CornerRadius="8"
+            Padding="12,8"
+            Margin="0,12,0,0">
+      <Grid>
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+        <TextBlock x:Name="Hint"
+                   Grid.Column="0"
+                   Style="{StaticResource TCap}"
+                   TextWrapping="Wrap"
+                   Text="Drag a server from the left, or add accounts and press Fit to begin." />
+        <TextBlock x:Name="WireHint"
+                   Grid.Column="1"
+                   Style="{StaticResource TCap}"
+                   Margin="14,0,0,0"
+                   Text="Drag an account's out dot to a channel's in dot." />
+      </Grid>
+    </Border>
+    <!-- The account chooser, kept out of the left rail so speakers are never
+         listed twice.  It opens from "Add accounts…". -->
+    <Popup x:Name="PickerPopup"
+           PlacementTarget="{Binding ElementName=AddSpeakersButton}"
+           Placement="Bottom"
+           StaysOpen="False"
+           AllowsTransparency="True">
+      <Border Background="{DynamicResource Bg1}"
+              BorderBrush="{DynamicResource Line2}"
+              BorderThickness="1"
+              CornerRadius="12"
+              Padding="12"
+              Width="330"
+              MaxHeight="430"
+              Margin="0,6,0,0">
+        <DockPanel LastChildFill="True">
+          <TextBlock DockPanel.Dock="Top"
+                     Text="Which accounts"
+                     Style="{StaticResource TSection}"
+                     Margin="0,0,0,8" />
+          <StackPanel DockPanel.Dock="Bottom"
+                      Orientation="Horizontal"
+                      Margin="0,10,0,0">
+            <Button Content="Add to canvas"
+                    Style="{StaticResource BtnPrimary}"
+                    MinHeight="32" Padding="14,0"
+                    Click="OnAddAccounts" />
+            <TextBlock Style="{StaticResource TCap}"
+                       VerticalAlignment="Center"
+                       Margin="10,0,0,0"
+                       TextWrapping="Wrap"
+                       Text="Tick one or many." />
+          </StackPanel>
+          <local:AccountPicker x:Name="Picker" Height="300" />
+        </DockPanel>
+      </Border>
+    </Popup>
   </Grid>
 </UserControl>
