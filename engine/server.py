@@ -19,7 +19,7 @@ from .commands import COMMANDS
 from .errors import EngineError
 from .log import debug, error, info, warn
 
-TICK = 0.7
+TICK = 0.35
 
 
 def _redacted(args: dict) -> dict:
