@@ -84,6 +84,10 @@ namespace Alvoxa
                                       "here. The upload will still be tried, and Discord's answer " +
                                       "will be shown if it refuses.";
             }
+            if (target != null && target.SlotLabel.Length > 0)
+            {
+                PermissionText.Text += "\n" + target.SlotLabel + ".";
+            }
             UpdateUploadState();
         }
 
@@ -107,7 +111,10 @@ namespace Alvoxa
                 _loadVersion++;
                 _loadedAccount = "";
                 _targets.Clear();
-                PermissionText.Text = "Choose a connected account.";
+                ShowKnownServers("");
+                PermissionText.Text = _targets.Count > 0
+                    ? "Choose an account to upload. These are the servers Alvoxa already knows."
+                    : "Choose a connected account.";
                 UpdateUploadState();
                 return;
             }
@@ -161,6 +168,7 @@ namespace Alvoxa
                 PermissionText.Text = _targets.Count > 0
                     ? loadError + " Showing saved servers; permissions will be checked during upload."
                     : "Could not load servers: " + loadError;
+                UpdateUploadState();
                 return;
             }
 
@@ -181,7 +189,13 @@ namespace Alvoxa
                         Icon = Json.Get(item, "icon"),
                         CanEmoji = Json.GetFlag(item, "can_emoji"),
                         CanSticker = Json.GetFlag(item, "can_sticker"),
-                        PermissionsKnown = Json.GetFlag(item, "permissions_known", true)
+                        PermissionsKnown = Json.GetFlag(item, "permissions_known", true),
+                        EmojiUsed = Json.GetInt(item, "emoji_used"),
+                        EmojiLimit = Json.GetInt(item, "emoji_limit"),
+                        EmojiLeft = Json.GetInt(item, "emoji_left", -1),
+                        StickerUsed = Json.GetInt(item, "sticker_used"),
+                        StickerLimit = Json.GetInt(item, "sticker_limit"),
+                        StickerLeft = Json.GetInt(item, "sticker_left", -1)
                     });
                 }
             }
@@ -216,14 +230,25 @@ namespace Alvoxa
             {
                 return;
             }
-            var account = _state.Accounts.FirstOrDefault(item => item.Id == accountId);
-            if (account == null)
+            var account = accountId.Length == 0
+                ? null
+                : _state.Accounts.FirstOrDefault(item => item.Id == accountId);
+            var known = new List<GuildRef>();
+            if (account != null)
             {
-                return;
+                known.AddRange(account.Guilds);
             }
-            foreach (var guild in account.Guilds)
+            // An offline account has no live guild list yet; showing the
+            // servers Alvoxa already knows about is still better than an
+            // empty picker.
+            if (known.Count == 0)
             {
-                if (_targets.Any(target => target.Id == guild.Id))
+                known.AddRange(_state.Guilds);
+            }
+            foreach (var guild in known)
+            {
+                if (guild == null || guild.Id.Length == 0 ||
+                    _targets.Any(target => target.Id == guild.Id))
                 {
                     continue;
                 }
@@ -231,7 +256,10 @@ namespace Alvoxa
                 {
                     Id = guild.Id,
                     Name = guild.Name,
-                    Icon = guild.Icon
+                    Icon = guild.Icon,
+                    PermissionsKnown = false,
+                    EmojiLeft = -1,
+                    StickerLeft = -1
                 });
             }
             if (_targets.Count > 0 && TargetBox.SelectedItem == null)
@@ -259,6 +287,10 @@ namespace Alvoxa
                 try
                 {
                     var files = await Task.Run(() => FindFiles(selectedFolder));
+                    if (_folder != selectedFolder)
+                    {
+                        return;
+                    }
                     var emojis = files.Count(file => file.Kind == "emoji");
                     var stickers = files.Count(file => file.Kind == "sticker");
                     FolderSummary.Text = files.Count == 0
@@ -334,11 +366,87 @@ namespace Alvoxa
                 return;
             }
 
+            // Ask before the run when the folder holds more than the server
+            // can take.  Discord stops accepting at the limit, so choosing
+            // now is clearer than a half-finished upload.
+            var emojis = files.Where(file => file.Kind != "sticker").ToList();
+            var stickers = files.Where(file => file.Kind == "sticker").ToList();
+            var chosen = new List<UploadFile>();
+            if (emojis.Count > 0)
+            {
+                var picked = ChooseForSlots(target, "emoji", emojis, target.EmojiLeft);
+                if (picked == null)
+                {
+                    return;
+                }
+                chosen.AddRange(picked);
+            }
+            if (stickers.Count > 0)
+            {
+                var picked = ChooseForSlots(target, "sticker", stickers,
+                                            target.StickerLeft);
+                if (picked == null)
+                {
+                    return;
+                }
+                chosen.AddRange(picked);
+            }
+            if (chosen.Count == 0)
+            {
+                Ui.Tell("No files fit in the free slots on " + target.Name + ".", true);
+                return;
+            }
+            files = chosen;
+
             Errors.Items.Clear();
             _failedUploads.Clear();
             var jobs = files.Select(file => new UploadJob(
                 accountId, target.Id, target.Name, file)).ToList();
             await UploadJobs(jobs, false);
+        }
+
+        private List<UploadFile> ChooseForSlots(AssetTargetRow target, string kind,
+                                                List<UploadFile> files, int slotsLeft)
+        {
+            if (slotsLeft < 0 || files.Count <= slotsLeft)
+            {
+                return files;
+            }
+            if (slotsLeft == 0)
+            {
+                Errors.Items.Add(target.Name + ": no " +
+                    (kind == "sticker" ? "sticker" : "emoji") +
+                    " slots left; those files were skipped.");
+                return new List<UploadFile>();
+            }
+
+            var choices = files.Select(file => new SlotChoice
+            {
+                Name = file.Name,
+                Kind = file.Kind,
+                Payload = file
+            }).ToList();
+            var dialog = new AssetSlotChooserWindow(
+                "Not enough " + (kind == "sticker" ? "sticker" : "emoji") + " slots",
+                target.Name + " has " + slotsLeft + " " +
+                (kind == "sticker" ? "sticker" : "emoji") +
+                " slot(s) left, but " + files.Count +
+                " file(s) are ready. Tick the ones to upload; the rest stay out.",
+                choices,
+                kind == "sticker" ? -1 : slotsLeft,
+                kind == "sticker" ? slotsLeft : -1)
+            {
+                Owner = Window.GetWindow(this)
+            };
+            if (dialog.ShowDialog() != true)
+            {
+                ProgressText.Text = "Cancelled. Nothing was uploaded.";
+                return null;
+            }
+            return dialog.SelectedChoices
+                .Select(choice => choice.Payload as UploadFile)
+                .Where(file => file != null)
+                .ToList();
         }
 
         private async void OnRetryFailed(object sender, RoutedEventArgs e)
@@ -363,14 +471,26 @@ namespace Alvoxa
             Progress.Maximum = Math.Max(1, jobs.Count);
             Progress.Value = 0;
             var outdated = false;
-            var limitReached = false;
+            var blockedKinds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var borrowedBy = "";
 
             for (var index = 0; index < jobs.Count; index++)
             {
                 var job = jobs[index];
+                if (blockedKinds.Contains(job.File.Kind))
+                {
+                    _failedUploads.Add(job);
+                    Errors.Items.Add(job.File.Name + " → " + job.GuildName +
+                                     ": not attempted because the server limit was reached.");
+                    Progress.Value = index + 1;
+                    ProgressText.Text = (retry ? "Retrying " : "Uploading ") +
+                                        (index + 1) + " of " + jobs.Count +
+                                        " — " + uploaded + " uploaded.";
+                    continue;
+                }
                 try
                 {
-                    await App.Client.Send(
+                    var done = await App.Client.Send(
                         "guilds.assetUpload",
                         Json.New(new object[]
                         {
@@ -381,6 +501,15 @@ namespace Alvoxa
                             "name", job.File.Name
                         }));
                     uploaded++;
+                    // The engine may have borrowed another connected account
+                    // that actually has Manage Expressions.  Say so: silently
+                    // uploading as someone else would be confusing.
+                    var byId = Json.Get(done, "account_id");
+                    var byName = Json.Get(done, "account_name");
+                    if (byId.Length > 0 && byId != job.AccountId && byName.Length > 0)
+                    {
+                        borrowedBy = byName;
+                    }
                 }
                 catch (EngineException ex)
                 {
@@ -405,15 +534,7 @@ namespace Alvoxa
                         }
                         if (ex.Code == "asset_limit")
                         {
-                            for (var remaining = index + 1; remaining < jobs.Count; remaining++)
-                            {
-                                _failedUploads.Add(jobs[remaining]);
-                                Errors.Items.Add(jobs[remaining].File.Name + " → " +
-                                    jobs[remaining].GuildName +
-                                    ": not attempted because the server limit was reached.");
-                            }
-                            limitReached = true;
-                            break;
+                            blockedKinds.Add(job.File.Kind);
                         }
                     }
                 }
@@ -436,11 +557,22 @@ namespace Alvoxa
                 : "Retry failed (" + _failedUploads.Count + ")";
             ProgressText.Text = outdated
                 ? "This engine is outdated. Update/reinstall Alvoxa, restart, then retry."
-                : limitReached
-                    ? "The server limit was reached. Remaining files were not attempted; free a slot, then retry."
+                : blockedKinds.Count > 0
+                    ? "A server asset limit was reached. Remaining files of that kind were not attempted; free a slot, then retry."
                     : "Finished: " + uploaded + " uploaded, " +
                       skipped + " already there, " +
                       _failedUploads.Count + " failed.";
+            // Slot counts moved; read them again so the next upload starts
+            // from the truth instead of yesterday's numbers.
+            _loadedAccount = "";
+            RefreshTargetList();
+
+            if (borrowedBy.Length > 0 && uploaded > 0)
+            {
+                Ui.Tell("Some uploads were made by " + borrowedBy +
+                        ", because the picked account cannot manage emojis in " +
+                        "that server.");
+            }
         }
 
         private static bool IsUnknownCommand(EngineException error)
