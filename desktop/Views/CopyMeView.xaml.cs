@@ -36,6 +36,7 @@ namespace Alvoxa
         private string _root;
         private bool _scanned;
         private bool _busy;
+        private bool _rescanPending;
         private bool _updatingServerChecks;
         private AssetGuildRow _focused;
         private EngineState _state;
@@ -108,6 +109,7 @@ namespace Alvoxa
         {
             if (_busy)
             {
+                _rescanPending = true;
                 return;
             }
             _busy = true;
@@ -120,6 +122,11 @@ namespace Alvoxa
             if (reply == null)
             {
                 ProgressText.Text = "";
+                if (_rescanPending)
+                {
+                    _rescanPending = false;
+                    Load();
+                }
                 return;
             }
 
@@ -191,6 +198,11 @@ namespace Alvoxa
                 Servers.SelectedItem = _focused;
             }
             ShowPreview();
+            if (_rescanPending)
+            {
+                _rescanPending = false;
+                Load();
+            }
         }
 
         private static List<AssetItem> Items(List<object> raw, string kind)
@@ -213,6 +225,9 @@ namespace Alvoxa
                     Name = Json.Get(item, "name"),
                     Url = Json.Get(item, "url"),
                     Ext = Json.Get(item, "ext", "png"),
+                    Animated = Json.GetFlag(item, "animated", false) ||
+                               Json.Get(item, "ext", "png") == "gif",
+                    Format = Json.GetInt(item, "format", 0),
                     Kind = kind
                 });
             }
@@ -294,9 +309,8 @@ namespace Alvoxa
                 row.SelectAll(false);
                 row.IsChecked = false;
             }
-            _updatingServerChecks = false;
-
             SelectAll.IsChecked = false;
+            _updatingServerChecks = false;
             UpdateSelectionSummary();
             ProgressText.Text = _rows.Count == 0
                 ? "Nothing is loaded yet."
@@ -406,12 +420,20 @@ namespace Alvoxa
             {
                 return;
             }
-            foreach (var item in _focused.Emojis.Concat(_focused.Stickers))
+            _updatingServerChecks = true;
+            try
             {
-                item.IsSelected = on;
+                foreach (var item in _focused.Emojis.Concat(_focused.Stickers))
+                {
+                    item.IsSelected = on;
+                }
+                _focused.IsChecked = on;
+                _focused.SelectionChanged();
             }
-            _focused.IsChecked = on;
-            _focused.SelectionChanged();
+            finally
+            {
+                _updatingServerChecks = false;
+            }
             UpdateSelectionSummary();
         }
 
@@ -424,7 +446,15 @@ namespace Alvoxa
             var row = (sender as FrameworkElement)?.DataContext as AssetGuildRow;
             if (row != null)
             {
-                row.SelectAll(true);
+                _updatingServerChecks = true;
+                try
+                {
+                    row.SelectAll(true);
+                }
+                finally
+                {
+                    _updatingServerChecks = false;
+                }
                 UpdateSelectionSummary();
                 if (ReferenceEquals(row, _focused))
                 {
@@ -444,7 +474,15 @@ namespace Alvoxa
             {
                 return;
             }
-            row.SelectAll(false);
+            _updatingServerChecks = true;
+            try
+            {
+                row.SelectAll(false);
+            }
+            finally
+            {
+                _updatingServerChecks = false;
+            }
             UpdateSelectionSummary();
             if (ReferenceEquals(row, _focused))
             {
@@ -454,7 +492,7 @@ namespace Alvoxa
 
         private void OnAssetChanged(object sender, System.ComponentModel.PropertyChangedEventArgs e)
         {
-            if (e.PropertyName != "IsSelected")
+            if (_updatingServerChecks || e.PropertyName != "IsSelected")
             {
                 return;
             }
@@ -560,7 +598,7 @@ namespace Alvoxa
 
         private async void OnDownload(object sender, RoutedEventArgs e)
         {
-            var selected = _rows.Select(row => new
+            var selected = _rows.Select(row => new SelectedServer
                 {
                     Row = row,
                     Assets = row.Emojis.Concat(row.Stickers)
@@ -575,63 +613,63 @@ namespace Alvoxa
                 return;
             }
 
-            var layout = AssetDownloadPreferences.GetLayout();
-            if (layout.Length == 0)
-            {
-                var dialog = new AssetDownloadLayoutWindow(AssetDownloadPreferences.PerServer)
-                {
-                    Owner = Window.GetWindow(this)
-                };
-                if (dialog.ShowDialog() != true)
-                {
-                    return;
-                }
-
-                layout = dialog.SelectedLayout;
-                if (dialog.RememberForWeek)
-                {
-                    AssetDownloadPreferences.Remember(layout);
-                }
-                else
-                {
-                    AssetDownloadPreferences.Clear();
-                }
-            }
-
-            var jobs = new List<DownloadJob>();
-            var folders = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            var reservedFolders = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            var reservedFiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            var flat = layout == AssetDownloadPreferences.Combined;
+            var root = Root();
             var duplicateNames = new HashSet<string>(
                 _rows.GroupBy(row => SafeName(row.Name), StringComparer.OrdinalIgnoreCase)
                      .Where(group => group.Count() > 1)
                      .Select(group => group.Key),
                 StringComparer.OrdinalIgnoreCase);
-            foreach (var entry in selected)
+
+            // Build both layouts up front: the dialog previews exactly what
+            // will be written, including the numbered duplicate names.
+            var perServerJobs = BuildJobs(selected, AssetDownloadPreferences.PerServer,
+                                          root, duplicateNames);
+            var combinedJobs = BuildJobs(selected, AssetDownloadPreferences.Combined,
+                                         root, duplicateNames);
+            var preview = new List<AssetDownloadPreviewItem>();
+            for (var i = 0; i < perServerJobs.Count && i < combinedJobs.Count; i++)
             {
-                var row = entry.Row;
-                var folder = flat
-                    ? Root()
-                    : FolderFor(Root(), row.Name, row.Id,
-                                duplicateNames.Contains(SafeName(row.Name)),
-                                reservedFolders);
-                folders.Add(folder);
-                foreach (var item in entry.Assets)
+                var one = perServerJobs[i];
+                var two = combinedJobs[i];
+                preview.Add(new AssetDownloadPreviewItem
                 {
-                    var targetFolder = flat
-                        ? folder
-                        : Path.Combine(folder, item.Kind == "sticker" ? "Stickers" : "Emojis");
-                    var proposedName = flat
-                        ? SafeName(row.Name) + "_" + item.Kind + "_" +
-                          SafeName(item.Name) + "." +
-                          (string.IsNullOrEmpty(item.Ext) ? "png" : item.Ext)
-                        : SafeName(item.Name) + "." +
-                          (string.IsNullOrEmpty(item.Ext) ? "png" : item.Ext);
-                    var fileName = UniqueFileName(targetFolder, proposedName, reservedFiles);
-                    jobs.Add(new DownloadJob(item, targetFolder, fileName));
-                }
+                    ServerName = one.ServerName,
+                    FolderName = Path.GetFileName(Path.GetDirectoryName(one.Folder)),
+                    Kind = one.Item.Kind,
+                    PerServerFileName = one.FileName,
+                    CombinedFileName = two.FileName,
+                    Url = one.Item.PreviewUrl,
+                    Animated = one.Item.Animated,
+                    Badge = one.Item.Badge
+                });
             }
+
+            var layout = AssetDownloadPreferences.GetLayout();
+            var dialog = new AssetDownloadLayoutWindow(
+                layout.Length == 0 ? AssetDownloadPreferences.PerServer : layout)
+            {
+                Owner = Window.GetWindow(this)
+            };
+            dialog.SetPreview(root, preview);
+            if (dialog.ShowDialog() != true)
+            {
+                return;
+            }
+
+            layout = dialog.SelectedLayout;
+            var rememberDays = dialog.RememberDays;
+            if (rememberDays != 0)
+            {
+                AssetDownloadPreferences.Remember(layout, rememberDays);
+            }
+            else
+            {
+                AssetDownloadPreferences.Clear();
+            }
+
+            var jobs = layout == AssetDownloadPreferences.Combined
+                ? combinedJobs
+                : perServerJobs;
 
             var total = jobs.Count;
             var done = 0;
@@ -689,12 +727,20 @@ namespace Alvoxa
             {
                 parts.Add(failed + " failed (" + string.Join("; ", failures.Take(3)) + ")");
             }
-            ProgressText.Text = string.Join(", ", parts) + ".";
-
-            if (OpenWhenDone.IsChecked == true && folders.Count > 0)
+            if (saved > 0)
             {
-                Ui.Open(Root());
+                try
+                {
+                    Directory.CreateDirectory(Root());
+                    Ui.Open(Root());
+                    parts.Add("Opened " + Root());
+                }
+                catch (Exception ex)
+                {
+                    parts.Add("Open the folder manually: " + ex.Message);
+                }
             }
+            ProgressText.Text = string.Join(", ", parts) + ".";
         }
 
         private static async Task<SaveResult> SaveOne(DownloadJob job)
@@ -728,17 +774,62 @@ namespace Alvoxa
             }
         }
 
+        private sealed class SelectedServer
+        {
+            public AssetGuildRow Row { get; set; }
+            public List<AssetItem> Assets { get; set; }
+        }
+
+        /// <summary>Turn the ticks into concrete files for one layout.  Both
+        /// layouts are built so the dialog can preview either one exactly.</summary>
+        private static List<DownloadJob> BuildJobs(List<SelectedServer> selected,
+                                                   string layout, string root,
+                                                   HashSet<string> duplicateNames)
+        {
+            var jobs = new List<DownloadJob>();
+            var reservedFolders = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var reservedFiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var flat = layout == AssetDownloadPreferences.Combined;
+            foreach (var entry in selected)
+            {
+                var row = entry.Row;
+                var folder = flat
+                    ? root
+                    : FolderFor(root, row.Name, row.Id,
+                                duplicateNames.Contains(SafeName(row.Name)),
+                                reservedFolders);
+                foreach (var item in entry.Assets)
+                {
+                    var targetFolder = flat
+                        ? folder
+                        : Path.Combine(folder, item.Kind == "sticker" ? "Stickers" : "Emojis");
+                    var proposedName = flat
+                        ? SafeName(row.Name) + "_" + item.Kind + "_" +
+                          SafeName(item.Name) + "." +
+                          (string.IsNullOrEmpty(item.Ext) ? "png" : item.Ext)
+                        : SafeName(item.Name) + "." +
+                          (string.IsNullOrEmpty(item.Ext) ? "png" : item.Ext);
+                    var fileName = UniqueFileName(targetFolder, proposedName, reservedFiles);
+                    jobs.Add(new DownloadJob(item, targetFolder, fileName, row.Name));
+                }
+            }
+            return jobs;
+        }
+
         private sealed class DownloadJob
         {
             public AssetItem Item { get; private set; }
             public string Folder { get; private set; }
             public string FileName { get; private set; }
+            public string ServerName { get; private set; }
 
-            public DownloadJob(AssetItem item, string folder, string fileName)
+            public DownloadJob(AssetItem item, string folder, string fileName,
+                               string serverName)
             {
                 Item = item;
                 Folder = folder;
                 FileName = fileName;
+                ServerName = serverName;
             }
         }
 
@@ -817,13 +908,36 @@ namespace Alvoxa
             }
 
             text = new string(chars).Trim().TrimEnd('.');
-            return text.Length == 0 ? "untitled" : text;
+            if (text.Length == 0)
+            {
+                return "untitled";
+            }
+            if (IsWindowsReservedName(text))
+            {
+                return "_" + text;
+            }
+            return text;
+        }
+
+        private static bool IsWindowsReservedName(string name)
+        {
+            switch (name.ToUpperInvariant())
+            {
+                case "CON": case "PRN": case "AUX": case "NUL":
+                case "COM1": case "COM2": case "COM3": case "COM4": case "COM5":
+                case "COM6": case "COM7": case "COM8": case "COM9":
+                case "LPT1": case "LPT2": case "LPT3": case "LPT4": case "LPT5":
+                case "LPT6": case "LPT7": case "LPT8": case "LPT9":
+                    return true;
+                default:
+                    return false;
+            }
         }
 
         private static HttpClient CreateHttp()
         {
             var http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
-            http.DefaultRequestHeaders.UserAgent.ParseAdd("Alvoxa/0.0.8");
+            http.DefaultRequestHeaders.UserAgent.ParseAdd("Alvoxa/0.0.5");
             return http;
         }
     }
