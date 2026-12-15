@@ -1,6 +1,6 @@
 # Alvoxa
 
-![Version](https://img.shields.io/badge/version-0.0.5-orange)
+![Version](https://img.shields.io/badge/version-0.0.6-orange)
 ![Platform](https://img.shields.io/badge/platform-Windows-blue)
 ![Status](https://img.shields.io/badge/status-beta-yellow)
 
@@ -8,9 +8,9 @@ Multi-account Discord voice, audio, asset, and chat control for Windows — pack
 
 Repository: **https://github.com/Bxat01/Alvoxa**
 
-> **Beta Notice (v0.0.5):** Alvoxa is in active beta. Some features are still in development or temporarily unavailable:
-> - **Follow Me system:** Currently **not working** in v0.0.5 (under investigation; we are looking for a solution).
-> - **Screen Share:** Removed from v0.0.5 while we rework the media pipeline.
+> **Beta Notice (v0.0.6):** Alvoxa is in active beta. Some features are still in development or temporarily unavailable:
+> - **Follow Me system:** Currently **not working** in v0.0.6 (under investigation; we are looking for a solution).
+> - **Screen Share:** Removed from v0.0.6 while we rework the media pipeline.
 
 ---
 
@@ -29,9 +29,9 @@ Repository: **https://github.com/Bxat01/Alvoxa**
 ## Install & Run
 
 1. Download the release from [Releases](https://github.com/Bxat01/Alvoxa/releases):
-   - `Alvoxa-Setup-Online-v0.0.5.exe` — standard installer.
-   - `Alvoxa-Setup-Offline-v0.0.5.exe` — offline installer.
-   - `Alvoxa-Portable-v0.0.5.exe` — self-extracting portable build.
+   - `Alvoxa-Setup-Online-v0.0.6.exe` — standard installer.
+   - `Alvoxa-Setup-Offline-v0.0.6.exe` — offline installer.
+   - `Alvoxa-Portable-v0.0.6.exe` — self-extracting portable build.
 2. Or run from source on Windows:
    - Run `Alvoxa.bat` (installs Python dependencies and launches the desktop app).
 
@@ -80,7 +80,7 @@ Alvoxa/
 │   ├── audio.py              # FFmpeg / yt-dlp audio pipeline & per-account playback
 │   ├── guilds.py             # Server emojis/stickers fetch, download & upload
 │   ├── social.py / direct.py # Friends & DM managers
-│   └── follow_me.py          # Follow Me (in development / not working in v0.0.5)
+│   └── follow_me.py          # Follow Me (in development / not working in v0.0.6)
 ├── installer/                # Inno Setup & portable launcher build scripts
 ├── docs/                     # Architecture & usage guides
 └── tests/                    # Python engine test suite
@@ -88,13 +88,13 @@ Alvoxa/
 
 ---
 
-## Why v0.0.5 Has Rough Edges (And What's Next: Rust Rewrite)
+## Why v0.0.6 Has Rough Edges (And What's Next: Rust Rewrite)
 
-Let's be honest about the current state of **v0.0.5**:
+Let's be honest about the current state of **v0.0.6**:
 
 - **Started for fun, grew fast:** Alvoxa started as a quick side project just to mess around and experiment, and it grew way beyond what was originally planned. Because of that, there are still bugs, rough edges, and incomplete features (like **Follow Me**).
-- **Python isn't my favorite language:** The current engine in `v0.0.5` is written in **Python**. Because of Python's GIL, packaging friction, and per-packet overhead in real-time voice decryption/mixing across many accounts, heavy multi-account workloads can feel sluggish compared to native code.
-- **Rebuilding in Rust (Maintenance Pause on Python):** I am moving on to **rebuild the engine and core architecture in Rust** for real performance, reliability, and cleaner concurrency. Because of that, **this Python-based v0.0.5 release will likely not receive further updates** (or very minimal ones) while the Rust version is being built. Once ready, the goal is to maintain the Rust version going forward (and optionally keep Python as legacy).
+- **Python isn't my favorite language:** The current engine in `v0.0.6` is written in **Python**. Because of Python's GIL, packaging friction, and per-packet overhead in real-time voice decryption/mixing across many accounts, heavy multi-account workloads can feel sluggish compared to native code.
+- **Rebuilding in Rust (Maintenance Pause on Python):** I am moving on to **rebuild the engine and core architecture in Rust** for real performance, reliability, and cleaner concurrency. Because of that, **this Python-based v0.0.6 release will likely not receive further updates** (or very minimal ones) while the Rust version is being built. Once ready, the goal is to maintain the Rust version going forward (and optionally keep Python as legacy).
 
 ---
 
