@@ -61,9 +61,14 @@
     <Reference Include="System.Speech" />
     <!-- Copy Me downloads emoji and sticker files straight from the CDN. -->
     <Reference Include="System.Net.Http" />
+    <!-- One backup file for every setting: accounts, music, routes, UI. -->
+    <Reference Include="System.IO.Compression" />
+    <Reference Include="System.IO.Compression.FileSystem" />
     <!-- The folder picker on Copy Me; WinForms is part of the framework,
          so this adds no file to the install. -->
     <Reference Include="System.Windows.Forms" />
+    <!-- The screen cursor, for dragging the floating quick bar. -->
+    <Reference Include="System.Drawing" />
     <Reference Include="Microsoft.Web.WebView2.Core">
       <HintPath>$(WebView2PackagePath)\lib\net462\Microsoft.Web.WebView2.Core.dll</HintPath>
       <Private>True</Private>
