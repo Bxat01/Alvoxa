@@ -1,8 +1,8 @@
 # Changelog
 
-All notable changes for **Alvoxa v0.0.5 (Beta)**.
+All notable changes for **Alvoxa v0.0.6 (Beta)**.
 
-## v0.0.5 (Beta)
+## v0.0.6 (Beta)
 
 ### Added
 - **Mini Discord Replies:** Reply directly to a specific message in any channel with a reply preview banner and Discord `message_reference` support.
@@ -17,13 +17,13 @@ All notable changes for **Alvoxa v0.0.5 (Beta)**.
 - **Assets & Encoding:** Fixed animated GIF frame compositing, duplicate/reserved Windows filenames, UTF-8 engine pipe encoding, and `asset_limit` error handling.
 
 ### Known Issues / In Development
-- **Follow Me:** Currently not working in v0.0.5; under investigation.
-- **Screen Share:** Removed from v0.0.5 for a future rework.
+- **Follow Me:** Currently not working in v0.0.6; under investigation.
+- **Screen Share:** Removed from v0.0.6 for a future rework.
 - **Python Engine Speed:** Engine is currently Python-based; a Rust rewrite is planned for a future release.
 
 ---
 
-## v0.0.5 (Earlier Build)
+## v0.0.5
 
 - Fix `"engine could not be started"`: the desktop app now launches the bundled
   `AlvoxaEngine.exe` first and only falls back to a system Python, so end users
